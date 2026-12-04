@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATM-SIM Replay</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--muted:#5d6b78;--line:#d9e0e6;--rwy:#333;--twy:#9aa7b3;--stand:#7a8895;--acc:#0b6bcb;
+ --air:#0b6bcb;--roll:#c2410c;--gnd:#15803d;--bad:#b3261e;--ring:#cfd8e0}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1319;--card:#151d26;--ink:#e6ebf1;--muted:#93a2b1;--line:#26323e;--rwy:#cfd8e0;--twy:#4b5b6a;--stand:#6b7b8b;--acc:#5aa7ff;
+ --air:#5aa7ff;--roll:#fb923c;--gnd:#4ade80;--bad:#ff8a80;--ring:#24303b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:16px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+main{display:grid;gap:12px;padding:12px 16px;grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0;padding:8px 12px;border-bottom:1px solid var(--line)}
+canvas{width:100%;height:420px;display:block}
+.ctl{display:flex;gap:10px;align-items:center;padding:8px 16px;flex-wrap:wrap}
+.ctl input[type=range]{flex:1;min-width:160px}
+button,select{font:inherit;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+#tx{height:260px;overflow:auto;font:12.5px/1.55 ui-monospace,Menlo,monospace;padding:8px 12px}
+#tx div{white-space:pre-wrap}.t{color:var(--muted)}.APP{color:var(--acc)}.TWR{color:var(--roll)}.GND{color:var(--gnd)}.RMP{color:#a855f7}.ev{color:var(--muted);font-style:italic}.bad{color:var(--bad)}
+#met{padding:8px 12px;font:12.5px/1.6 ui-monospace,Menlo,monospace;height:260px;overflow:auto;white-space:pre}
+@media (max-width:820px){main{grid-template-columns:1fr}canvas{height:340px}}
+</style>
+</head>
+<body>
+<header><h1 id="ttl">ATM-SIM</h1><span class="sub" id="sub"></span></header>
+<div class="ctl">
+  <button id="play">Play</button>
+  <select id="spd"><option value="1">1x</option><option value="4" selected>4x</option><option value="16">16x</option><option value="64">64x</option></select>
+  <input id="sl" type="range" min="0" value="0" step="1"><span id="clk" class="sub"></span>
+</div>
+<main>
+  <div class="card"><h2>Radar (extended centreline, 30 NM)</h2><canvas id="radar"></canvas></div>
+  <div class="card"><h2>Airport ground</h2><canvas id="ground"></canvas></div>
+  <div class="card"><h2>Radio transcript</h2><div id="tx"></div></div>
+  <div class="card"><h2>Run metrics</h2><div id="met"></div></div>
+</main>
+<script src="replay.js"></script>
+<script>
+const R = window.REPLAY, NM = 1852, $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+$("ttl").textContent = `ATM-SIM · ${R.airport} · runway ${R.runway}`; $("sub").textContent = R.metar + "  (synthetic arrivals; real airport layout + METAR)";
+$("met").textContent = JSON.stringify(R.metrics, null, 1).replace(/[{}",]/g, "");
+const F = R.frames, last = F.length - 1; $("sl").max = last * 2;
+let T = 0, playing = false, lastTs = 0;
+
+// ---- geometry helpers
+const rw = R.runways[0], dx = rw[2] - rw[0], dy = rw[3] - rw[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
+const allpts = R.lines.flatMap(l => l[1]); const xs = allpts.map(p => p[0]), ys = allpts.map(p => p[1]);
+const gb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+function view(c, cx, cy, spanX, spanY = spanX) {          // world (m) -> canvas px, north up
+  const w = c.clientWidth, h = c.clientHeight, s = Math.min(w / spanX, h / spanY);
+  return {w, h, s, X: x => w / 2 + (x - cx) * s, Y: y => h / 2 - (y - cy) * s};
+}
+function setup(c) { const r = devicePixelRatio || 1; c.width = c.clientWidth * r; c.height = c.clientHeight * r; const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return g; }
+const modeCol = m => m === "AIR" ? css("--air") : m === "LANDING" ? css("--roll") : css("--gnd");
+
+function state(t) {                                       // interpolated flights at time t
+  const i = Math.min(last - 1, Math.max(0, Math.floor(t / 2))), a = F[i], b = F[Math.min(last, i + 1)], k = Math.min(1, Math.max(0, (t - a[0]) / 2 || 0)), out = [];
+  const bm = Object.fromEntries(b.slice(1).map(f => [f[0], f]));
+  for (const f of a.slice(1)) { const g = bm[f[0]] || f; out.push({cs: f[0], x: f[1] + (g[1] - f[1]) * k, y: f[2] + (g[2] - f[2]) * k, alt: f[3], spd: f[4], hdg: k > .5 ? g[5] : f[5], mode: k > .5 ? g[6] : f[6]}); }
+  return out;
+}
+function trail(cs, t, n) {                                // last n frames of positions
+  const i = Math.floor(t / 2), pts = [];
+  for (let j = Math.max(0, i - n); j <= i; j++) { const f = F[j].find(q => q[0] === cs); if (f) pts.push([f[1], f[2]]); }
+  return pts;
+}
+function plane(g, v, f, size) {
+  const h = f.hdg * Math.PI / 180, x = v.X(f.x), y = v.Y(f.y); g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = modeCol(f.mode);
+  g.beginPath(); g.moveTo(0, -size); g.lineTo(size * .6, size); g.lineTo(0, size * .55); g.lineTo(-size * .6, size); g.closePath(); g.fill(); g.restore();
+}
+
+function drawRadar() {
+  const c = $("radar"), g = setup(c), v = view(c, rw[0] - ux * 14 * NM, rw[1] - uy * 14 * NM, 32 * NM);
+  g.clearRect(0, 0, v.w, v.h); g.strokeStyle = css("--ring"); g.fillStyle = css("--muted"); g.font = "11px system-ui"; g.lineWidth = 1;
+  for (const r of [10, 20, 30]) { g.beginPath(); g.arc(v.X(rw[0]), v.Y(rw[1]), r * NM * v.s, 0, 7); g.stroke(); g.fillText(r + " NM", v.X(rw[0]) + 4, v.Y(rw[1]) - r * NM * v.s - 3); }
+  g.setLineDash([6, 6]); g.beginPath(); g.moveTo(v.X(rw[0]), v.Y(rw[1])); g.lineTo(v.X(rw[0] - ux * 30 * NM), v.Y(rw[1] - uy * 30 * NM)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = css("--rwy"); g.lineWidth = 3; g.beginPath(); g.moveTo(v.X(rw[0]), v.Y(rw[1])); g.lineTo(v.X(rw[2]), v.Y(rw[3])); g.stroke();
+  g.fillStyle = css("--acc"); g.fillRect(v.X(R.faf[0]) - 4, v.Y(R.faf[1]) - 4, 8, 8); g.fillStyle = css("--muted"); g.fillText("FAF", v.X(R.faf[0]) + 7, v.Y(R.faf[1]) + 4);
+  for (const f of state(T)) {
+    if (f.mode !== "AIR" && f.mode !== "LANDING") continue;
+    g.strokeStyle = modeCol(f.mode); g.globalAlpha = .4; g.lineWidth = 1.5; g.beginPath(); trail(f.cs, T, 25).forEach((p, i) => i ? g.lineTo(v.X(p[0]), v.Y(p[1])) : g.moveTo(v.X(p[0]), v.Y(p[1]))); g.stroke(); g.globalAlpha = 1;
+    plane(g, v, f, 6); g.fillStyle = css("--ink"); g.fillText(`${f.cs}  ${Math.round(f.alt / 100)}  ${Math.round(f.spd)}`, v.X(f.x) + 9, v.Y(f.y) - 7);
+  }
+}
+function drawGround() {
+  const c = $("ground"), g = setup(c), cx = (gb[0] + gb[2]) / 2, cy = (gb[1] + gb[3]) / 2, v = view(c, cx, cy, (gb[2] - gb[0]) * 1.06, (gb[3] - gb[1]) * 1.06);
+  g.clearRect(0, 0, v.w, v.h); g.lineCap = "round";
+  for (const [k, pts] of R.lines) { g.strokeStyle = k === "runway" ? css("--rwy") : css("--twy"); g.lineWidth = k === "runway" ? 5 : 1.5; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(v.X(p[0]), v.Y(p[1])) : g.moveTo(v.X(p[0]), v.Y(p[1]))); g.stroke(); }
+  g.fillStyle = css("--stand"); g.font = "9px system-ui"; for (const [ref, x, y] of R.stands) { g.fillRect(v.X(x) - 2, v.Y(y) - 2, 4, 4); g.fillText(ref, v.X(x) + 3, v.Y(y) - 3); }
+  g.font = "11px system-ui";
+  for (const f of state(T)) { if (f.mode === "AIR") continue; plane(g, v, f, 7); g.fillStyle = css("--ink"); g.fillText(f.cs, v.X(f.x) + 9, v.Y(f.y) - 6); }
+}
+
+// ---- transcript (radio + key events), rebuilt only when the visible set changes
+const items = [...R.radio.map(r => ({t: r.t0, h: `<div class="${r.ch}"><span class="t">${fmt(r.t0)}</span> [${r.ch}${r.freq ? " " + r.freq : ""}] ${r.who === r.ch ? "" : r.who + ": "}${esc(r.text)}</div>`})),
+  ...R.events.filter(e => e.type !== "spawn").map(e => ({t: e.t, h: `<div class="${/rejected|loss|go_around|mismatch/.test(e.type) ? "bad" : "ev"}"><span class="t">${fmt(e.t)}</span> ⟶ ${e.type}${e.cs ? " " + e.cs : ""}${e.reason ? " (" + e.reason + ")" : ""}</div>`}))].sort((a, b) => a.t - b.t);
+function esc(s) { return s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c])); }
+function fmt(t) { return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0"); }
+let shown = -1;
+function drawTx() { const n = items.filter(i => i.t <= T).length; if (n === shown) return; shown = n; const tx = $("tx"); tx.innerHTML = items.slice(0, n).map(i => i.h).join(""); tx.scrollTop = tx.scrollHeight; }
+
+function draw() { $("sl").value = T; $("clk").textContent = fmt(T) + " / " + fmt(F[last][0]); drawRadar(); drawGround(); drawTx(); }
+function tick(ts) { if (playing) { T = Math.min(F[last][0], T + (ts - lastTs) / 1000 * +$("spd").value); if (T >= F[last][0]) { playing = false; $("play").textContent = "Play"; } draw(); } lastTs = ts; requestAnimationFrame(tick); }
+$("play").onclick = () => { if (T >= F[last][0]) T = 0; playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
+$("sl").oninput = e => { T = +e.target.value; draw(); };
+addEventListener("resize", draw); draw(); requestAnimationFrame(tick);
+</script>
+<p style="text-align:right;margin:6px 10px;font:11px sans-serif;opacity:.6">Simulated traffic &middot; map &copy; <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> (ODbL) &middot; runways/frequencies: OurAirports &middot; METAR: aviationweather.gov</p>
+</body>
+</html>

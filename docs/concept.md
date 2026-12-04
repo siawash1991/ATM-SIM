@@ -1,0 +1,107 @@
+# Concept: one brain, gate-to-gate, continuous climb and descent
+
+This document defines what ATM-SIM is trying to build after Phase 0, in operational terms first and ML terms second.
+It is a research design, not an operational proposal.
+
+## 1. Who controls what (US terms)
+
+| Facility | US name | Rough job | ATM-SIM status |
+|---|---|---|---|
+| Clearance / Ground / Tower | ATCT | Runway and surface | Phase 0 (KSAN) |
+| Approach / Departure | TRACON (e.g. SoCal TRACON "SCT") | ~30–60 NM around busy airports, up to ~FL170 | Phase 0 (arrival final only) |
+| En route | ARTCC, "Center" (e.g. Los Angeles Center "ZLA") | Everything between TRACONs, split into low/high sectors | Planned (this document) |
+| Flow management | TMU + ATCSCC, tools such as TBFM | Demand vs capacity, metering times | Planned, inside "the brain" |
+
+ICAO says FIR/ACC; in the continental US the FIRs essentially follow ARTCC boundaries (ICAO code `KZLA` for Los Angeles), so
+"a full FIR" in US terms means **one ARTCC's airspace and its sectors**. First target: **ZLA**, because it contains KSAN's arrival
+streams (from Las Vegas, Phoenix, the Bay Area and the east) and hands them to SoCal TRACON.
+
+Simulated span: from the moment a flight **leaves its departure TRACON** (handoff to Center) until it is **handed to the arrival
+TRACON** at a meter fix / TRACON boundary. The existing Phase 0 approach-tower-ground chain then takes it to the gate.
+
+## 2. Today's style vs the style we want
+
+**Today (sector-tactical).** Each sector controller sees only their slice. Flights file airway routes; conflicts are found minutes
+ahead and fixed with vectors, altitude changes and speed. Arrival demand is smoothed with miles-in-trail, step-down descents
+("descend and maintain FL240 … 11000 … 7000") and, when it piles up, holding stacks near the airport. Each level-off and each
+hold costs fuel, noise and emissions; nobody plans the whole trajectory.
+
+**Target (strategic, one brain).** All flights are known from the first moment (filed plan + surveillance). A single planner
+owns every trajectory end to end and:
+
+1. **Flies the shortest practical path**: direct / user-preferred routes (US: NRP, Q/T RNAV routes; Europe: Free Route
+   Airspace), bent only around Special Use Airspace, weather and terrain.
+2. **Continuous Climb Operations (CCO, ICAO Doc 9993)** after departure: no intermediate level-offs to the cruise level.
+3. **Continuous Descent Operations (CDO, ICAO Doc 9931)**: idle-thrust descent from top of descent to the final approach, no
+   step-downs.
+4. **Sequences arrivals early, by time, not by vectors.** Every arrival gets a scheduled time at the meter fix and runway long
+   before it gets there, and the needed delay is absorbed by **speed in cruise** ("linear holding") instead of holding stacks. This
+   already exists in pieces: FAA **TBFM** (time-based metering to meter fixes, schedules frozen inside a *freeze horizon*) and
+   European **Extended AMAN / XMAN** (horizons cited from ~200 to 550 NM, e.g. 350 NM at Heathrow).
+5. **De-conflicts strategically.** Separation (en route 5 NM / 1000 ft; terminal 3 NM) is guaranteed on the *predicted* 4D
+   trajectories, so tactical vectors become the exception. This is what ICAO/FAA call **Trajectory-Based Operations (TBO)**.
+
+Why it is hard, and therefore worth a benchmark:
+
+- CDO and CCO need predictability; separation needs flexibility. A level-off is the cheapest tactical fix, so every conflict
+  pushes against CDO/CCO.
+- Uncertainty grows with horizon (wind, departure time, pilot technique). Plans must be **re-solved on a rolling horizon** and
+  frozen near the meter fix, like TBFM does.
+- The decision space is joint: the speed you give one flight 300 NM out changes who conflicts with whom 20 minutes later.
+
+## 3. What "one brain" means here
+
+One planner with the whole picture, re-planning every few seconds of simulated time:
+
+```
+state (all flights, airspace, wind, constraints)
+   └─► Brain.plan(state)  ->  per flight: 4D trajectory (route, cruise level, speed profile, TOD, meter-fix time)
+          └─► Safety net: conflict probe on predicted trajectories, SUA/terrain/performance checks  (deterministic, not learned)
+                 └─► Instructions over radio/datalink ("proceed direct <fix>", "cross <fix> at <time>", "descend via <STAR>")
+```
+
+The safety net from Phase 0 stays the last word: nothing the brain outputs is executed unless it validates. Learning can make
+the brain better; it never becomes the thing that guarantees separation.
+
+## 4. How the brain is built and trained
+
+A ladder, each step a baseline for the next:
+
+| Brain | What it is | Why |
+|---|---|---|
+| **B0 sector-tactical** | Scripted sector controllers: airways, miles-in-trail, step descents, holding | Reproduces "today" so improvements are measured, not asserted |
+| **B1 optimizer** | Rolling-horizon planner: (a) schedule meter-fix/runway times (FCFS then MILP/CP-SAT with wake and capacity constraints), (b) pick direct routes and cruise levels, (c) assign cruise speeds to meet times, (d) resolve remaining 4D conflicts with minimal-cost changes (speed > lateral offset > level) | Strong, explainable, needs no training. Becomes the teacher |
+| **B2 learned (imitation)** | One network over the *set* of all flights (transformer / graph attention, shared weights) trained to reproduce B1 decisions and real ADS-B behaviour | Fast inference (amortised optimisation); handles variable traffic count |
+| **B3 learned (RL fine-tune)** | Same network, fine-tuned with reinforcement learning (centralised training, e.g. PPO/MAPPO) on fuel, CDO/CCO adherence, delay, track miles; safety violations end the episode and the safety net shields execution | Can beat the teacher where the optimiser's heuristics are weak |
+
+Training data and loop:
+
+- **Scenarios** come from real days: flights entering ZLA from adsb.lol/OpenSky history give entry times, types and
+  destinations; FAA NASR gives airways, fixes and ARTCC/sector boundaries; GFS gives winds aloft.
+- **Simulator** runs much faster than real time, headless; thousands of episodes with randomised wind, departure delays and
+  pop-up flights (curriculum: light traffic -> peak days -> disruptions).
+- **Evaluation is fixed and public**: same scenario set, same metrics, B0/B1/B2/B3 side by side.
+
+Prior work to build on rather than repeat: TU Delft BlueSky (open ATM simulator, MIT) and its RL research line
+(e.g. Brittain & Wei: multi-agent RL with attention for en-route separation), NASA ATD/TBFM papers, SESAR XMAN trials.
+The gap ATM-SIM targets is the *combination*: real-data scenarios + gate-to-gate chain + a CDO/CCO-aware single planner
++ an open evaluation harness.
+
+## 5. Metrics
+
+| Metric | Goal |
+|---|---|
+| Losses of separation (5 NM/1000 ft en route, 3 NM terminal), SUA infringements | **0**, hard constraint |
+| Time in level flight during climb / descent | Minimise (CCO/CDO adherence) |
+| Track miles over great-circle distance | Minimise |
+| Fuel / CO2 (OpenAP fuel model) | Minimise |
+| Delay vs unconstrained arrival time; holding minutes | Minimise; move delay into cruise |
+| Runway throughput at the arrival airport | Do not reduce |
+| Instructions per flight; planner compute time | Report (workload and real-time feasibility) |
+
+## 6. Non-goals and honesty
+
+- Not certified, not for operational use, no claim of safety.
+- Point-mass aircraft, simplified wind, no human factors model in early phases.
+- A centralised brain is a single point of failure and hard to certify; real ATC is sectorised partly for these reasons. The
+  benchmark measures what a central planner *could* buy, it does not argue that sectors should be removed.

@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحقیق و برنامه: شبیه‌ساز چندایجنتی کنترل ترافیک هوایی</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#15202b; --muted:#5b6b7b; --line:#dfe4ea;
+  --accent:#0b6bcb; --accent-soft:#e6f0fb; --good:#17794a; --good-soft:#e5f5ec;
+  --warn:#a35b00; --warn-soft:#fff2dd; --bad:#b3261e; --bad-soft:#fde8e6; --code:#eef1f5;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e141b; --card:#161e28; --ink:#e6ebf1; --muted:#9aa9b9; --line:#27323f;
+    --accent:#5aa7ff; --accent-soft:#15283d; --good:#4cc38a; --good-soft:#12301f;
+    --warn:#f0b35a; --warn-soft:#3a2a10; --bad:#ff8a80; --bad-soft:#3d1a17; --code:#1d2733;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Vazirmatn",Tahoma,system-ui,sans-serif;line-height:1.95;font-size:16px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header.hero{background:linear-gradient(135deg,#0b3d75,#0b6bcb);color:#fff;padding:48px 0 40px}
+header.hero h1{margin:0 0 8px;font-size:clamp(24px,4vw,38px);font-weight:800;line-height:1.5}
+header.hero p{margin:0;opacity:.92;max-width:760px}
+.meta{margin-top:16px;font-size:13px;opacity:.85}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+nav.toc a{display:inline-block;padding:10px 12px;color:var(--ink);text-decoration:none;font-size:14px}
+nav.toc a:hover{color:var(--accent)}
+section{padding:36px 0 8px}
+h2{font-size:26px;margin:0 0 6px;font-weight:800}
+h2 .n{color:var(--accent);margin-inline-end:8px}
+h3{font-size:18px;margin:26px 0 8px;font-weight:700}
+p{margin:8px 0}
+.lead{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.grid .card{margin:0}
+.callout{border-radius:12px;padding:14px 18px;margin:14px 0;border:1px solid}
+.callout.good{background:var(--good-soft);border-color:var(--good)}
+.callout.warn{background:var(--warn-soft);border-color:var(--warn)}
+.callout.bad{background:var(--bad-soft);border-color:var(--bad)}
+.callout.info{background:var(--accent-soft);border-color:var(--accent)}
+.callout b.t{display:block;margin-bottom:2px}
+ul,ol{padding-inline-start:22px;margin:8px 0}
+li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{background:var(--accent-soft);font-weight:700}
+tr:last-child td{border-bottom:0}
+code,.ltr{direction:ltr;unicode-bidi:embed;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
+code{background:var(--code);padding:1px 6px;border-radius:5px}
+a{color:var(--accent);word-break:break-word}
+a.u{direction:ltr;unicode-bidi:embed;font-size:.85em}
+pre{direction:ltr;text-align:left;background:var(--code);padding:14px;border-radius:10px;overflow-x:auto;font-size:13px;line-height:1.6}
+.tag{display:inline-block;font-size:12px;padding:0 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);margin-inline-start:4px}
+.tag.v{color:var(--good);border-color:var(--good)} .tag.u{color:var(--warn);border-color:var(--warn)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:14px 0}
+.flow .s{flex:1 1 130px;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:10px;padding:10px 12px;font-size:14px;position:relative}
+.flow .s b{display:block;font-size:15px}
+.flow .s small{color:var(--muted);display:block;line-height:1.6;margin-top:2px}
+.arch{display:grid;gap:10px;margin:14px 0}
+.arch .row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.arch .b{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+.arch .b b{display:block}
+.arch .b.hl{border-color:var(--accent);background:var(--accent-soft)}
+.arch .b.sf{border-color:var(--good);background:var(--good-soft)}
+.phase{border-inline-start:4px solid var(--accent);padding:6px 16px;margin:12px 0;background:var(--card);border-radius:0 10px 10px 0}
+.phase h4{margin:0 0 4px}
+footer{padding:30px 0 50px;color:var(--muted);font-size:13px}
+.kpi{font-size:28px;font-weight:800;color:var(--accent);line-height:1.3}
+@media (max-width:640px){body{font-size:15px} th,td{padding:7px 8px;font-size:13.5px;overflow-wrap:anywhere}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>شبیه‌ساز چندایجنتی کنترل ترافیک هوایی<br>از اولین تماس تا فرود و پارک در گیت</h1>
+    <p>تحقیق عمیق درباره کارهای انجام‌شده، داده‌های واقعی قابل‌استفاده، معماری پیشنهادی، شیوه ارزیابی، و نقشه راه برای ساختن پروژه‌ای که در رزومه و اپلای بدرخشد.</p>
+    <div class="meta">تاریخ تحقیق: ۲۵ نوامبر ۲۰۲۶ · پنج ساب‌ایجنت (Sonnet) به‌طور موازی تحقیق کردند و من گزارش‌ها را ادغام و ارزیابی کردم</div>
+  </div>
+</header>
+
+<nav class="toc"><div class="wrap">
+  <a href="#summary">خلاصه</a><a href="#prior">کارهای قبلی</a><a href="#gaps">شکاف‌ها</a><a href="#data">داده واقعی</a>
+  <a href="#domain">دانش حوزه ATC</a><a href="#arch">معماری</a><a href="#eval">ارزیابی و ایمنی</a>
+  <a href="#opinion">نظر من</a><a href="#plan">برنامه ۱۶ هفته‌ای</a><a href="#resume">رزومه و اپلای</a><a href="#check">چیزهای مشکوک</a>
+</div></nav>
+
+<main class="wrap">
+
+<!-- ================= SUMMARY ================= -->
+<section id="summary">
+  <h2><span class="n">۰</span>خلاصه اجرایی</h2>
+  <div class="grid">
+    <div class="card"><div class="kpi">۲۰۲۴–۲۶</div>
+      چند مقاله LLM-روی-BlueSky منتشر شده؛ حوزه جدید است ولی دیگر خالی نیست. معیار «نو بودن» دارد بالا می‌رود.</div>
+    <div class="card"><div class="kpi">۰</div>
+      بنچمارک استاندارد باز که کنترلر LLM را در سناریوهای مشترک ترمینال/زمینی مقایسه کند پیدا نشد (نبودِ شاهد، نه اثبات نبود).</div>
+    <div class="card"><div class="kpi">۷</div>
+      شکاف مشخص شناسایی شد؛ پنج‌تای آن برای یک نفر شدنی است (بخش ۲).</div>
+  </div>
+  <div class="callout good"><b class="t">توصیه اصلی</b>
+    پروژه را «دمو» نساز؛ آن را <b>یک بنچمارک باز و بازتولیدپذیر برای ایجنت‌های ATC از اولین تماس تا گیت، روی ترافیک واقعی</b> بساز، با یک <b>لایه ایمنی قطعی‌گرا (deterministic)</b> بین ایجنت LLM و شبیه‌ساز، و مقایسه منصفانه با baselineهای rule-based و RL. این ترکیب (زنجیره کامل + داده واقعی + ایمنی + ارزیابی) همان چیزی است که در کارهای قبلی پیدا نشد و کمیته‌ها و کارفرماها را متقاعد می‌کند.
+  </div>
+  <div class="callout info"><b class="t">برداشت من از دامنه</b>
+    «از مرحله سوال شدن تا فرود» را این‌طور فهمیدم: <b>اولین تماس و درخواست خلبان با Approach → سکانس‌دهی و هدایت → کلیرنس اپروچ → کلیرنس فرود → خروج از باند → Taxi با Ground → Apron → پارک در گیت</b>. پروازهای خروجی (Clearance Delivery، Pushback، Takeoff) را فاز اختیاری گذاشتم. اگر منظورت چیز دیگری بود بگو.
+  </div>
+</section>
+
+<!-- ================= PRIOR ART ================= -->
+<section id="prior">
+  <h2><span class="n">۱</span>کارهای قبلی (Prior Art)</h2>
+  <p class="lead">تگ‌ها: <span class="tag v">تأییدشده</span> یعنی ساب‌ایجنت صفحه را دیده؛ <span class="tag u">تأییدنشده</span> یعنی فقط از snippet یا حافظه. ارجاع‌های ۲۰۲۶ را من مستقل بازبینی نکرده‌ام (بخش ۱۰).</p>
+
+  <h3>۱.۱ ایجنت‌ها و LLM به‌عنوان کنترلر</h3>
+  <table>
+    <thead><tr><th style="width:26%">کار</th><th>چه می‌کند</th><th style="width:22%">لینک</th></tr></thead>
+    <tbody>
+      <tr><td><b>Embodied ATC agents</b><br>TU Delft، ۲۰۲۴</td><td>ایجنت LLM با function-call در BlueSky، کتابخانه تجربه در vector DB، حل تداخل و توضیح تصمیم. <i>(en-route)</i></td><td><a class="u" href="https://arxiv.org/abs/2409.09717">arXiv 2409.09717</a></td></tr>
+      <tr><td><b>تیم LLM در BlueSky</b><br>NASA Ames و همکاران، AIAA SciTech 2026</td><td>چند LLM کوچک با نقش‌های تخصصی؛ ایجنت ارتباطی با RAG (دقت ترجمه ۷۱٪) و ایجنت deconfliction با RL (۹۶٫۱٪ در برابر ۶۵٫۹٪). فقط en-route؛ کدی یافت نشد.</td><td><a class="u" href="https://ntrs.nasa.gov/citations/20250011241">NTRS 20250011241</a></td></tr>
+      <tr><td><b>ATC with LLMs: Prompt, Architecture, Evaluation</b><br>Wei, Bayen و همکاران، ۲۰۲۶</td><td>۹ مدل LLM روی ترنسکریپت بازپخش‌شده پرواز واقعی؛ judge مبتنی بر LLM که با انسان اعتبارسنجی شده. نتیجه: پرامپت سبک بهتر است و خطاهای انباشته‌شده کیفیت را پایین می‌آورند. آفلاین، نه شبیه‌ساز زنده.</td><td><a class="u" href="https://arxiv.org/abs/2608.19299">2608.19299</a> · <a class="u" href="https://github.com/Mahyar-GH79/llm-air-traffic-control">کد (MIT)</a></td></tr>
+      <tr><td><b>ALI</b><br>DLR، DASC 2025</td><td>llama3.1:8b محلی بین کنترلر و ابزار CD&amp;R، دمو روی BlueSky. ریپو آرشیو شده.</td><td><a class="u" href="https://github.com/DLR-KI/ATC-LLM-Interface">DLR-KI/ATC-LLM-Interface</a></td></tr>
+      <tr><td><b>Machine Basic Training</b><br>NATS (Project Bluebird)، ۲۰۲۵–۲۶</td><td>آزمودن ایجنت‌ها با دوره رسمی آموزش کنترلر در دوقلوی دیجیتال حریم هوایی بریتانیا؛ نمره‌دهی توسط مربی. هر دو ایجنت هنوز در برخی نقاط «ناایمن» ارزیابی شدند.</td><td><a class="u" href="https://arxiv.org/abs/2601.04288">2601.04288</a></td></tr>
+      <tr><td><b>ارزیابی آگاه به پیامد</b><br>NTU Singapore (Alam و همکاران)، مه ۲۰۲۶</td><td>استدلال می‌کند F1 همه خطاها را برابر می‌گیرد، در حالی‌که runway اشتباه خیلی بدتر از خطای جزئی است؛ «Risk Score» پیشنهاد می‌دهد.</td><td><a class="u" href="https://arxiv.org/abs/2605.11769">2605.11769</a></td></tr>
+      <tr><td><b>SCOPE · AirTrafficGen · Pre-Flight · LeRAAT</b></td><td>نظارت readback با LLM · تولید سناریو آموزشی با LLM (NeurIPS 2025) · بنچمارک ۳۰۰ سؤالی هوانوردی · مشاور خلبان (نه خلبان‌ایجنت).</td><td><a class="u" href="https://arxiv.org/abs/2605.29543">2605.29543</a> · <a class="u" href="https://arxiv.org/abs/2508.02269">2508.02269</a> · <a class="u" href="https://arxiv.org/abs/2607.01829">2607.01829</a> · <a class="u" href="https://arxiv.org/html/2503.16477v1">2503.16477</a></td></tr>
+    </tbody>
+  </table>
+
+  <h3>۱.۲ یادگیری تقویتی چندعاملی (MARL) و سطح زمین</h3>
+  <ul>
+    <li><b>Brittain &amp; Wei</b> — MARL برای separation assurance، ریپو <code>Autonomous-ATC</code> (۲۹ ستاره، ۲۰۲۰): <a class="u" href="https://arxiv.org/abs/2003.08353">2003.08353</a>.</li>
+    <li><b>Ribeiro, Ellerbroek, Hoekstra (TU Delft)</b> — SAC برای حل تداخل توزیع‌شده: <a class="u" href="https://research.tudelft.nl/files/133629791/aerospace_09_00472.pdf">PDF</a>.</li>
+    <li><b>CaTR</b> (مه ۲۰۲۶) — RL با تجزیه ارزش برای مسیریابی taxi چندهواپیما: <a class="u" href="https://arxiv.org/abs/2605.08754">2605.08754</a>. همچنین MARL+GAT برای taxi، و REGAPS (TU Delft) برای تخصیص گیت با DRL. <b>مقاله‌ای که taxi و گیت را در یک MARL مشترک بیاورد پیدا نشد.</b></li>
+    <li><b>BlueSky-Gym</b> (TU Delft، SIDs 2024) — Gymnasium wrapper؛ ۸۹ ستاره.</li>
+  </ul>
+
+  <h3>۱.۳ گفتار ATC</h3>
+  <ul>
+    <li><b>ATCO2</b>: ۵٬۲۸۱ ساعت pseudo-label + ۴ ساعت gold test (<a class="u" href="https://arxiv.org/abs/2211.04054">2211.04054</a>)؛ <b>ATCOSIM</b>: گفتار شبیه‌سازی‌شده تمیز؛ <b>UWB-ATCC</b>: حدود ۲۰ ساعت.</li>
+    <li>Whisper فاین‌تیون‌شده روی ATC: حدود ۱۳٫۵٪ WER روی ATCO2 و حدود ۱٫۲٪ روی ATCOSIM (گزارش TU Delft/ICRAT 2024). استخراج فرمان ساختاریافته با Llama 3.3: micro-F1 حدود ۰٫۹۵ روی ترنسکریپت انسانی و ۰٫۸۶ روی خروجی Whisper. این ارقام خودگزارش‌اند.</li>
+    <li><b>Pseudo-pilot</b> (Idiap/BUT): ASR ← پارسر ← TTS؛ rule/BERT-based، نه LLM، فقط تبادل‌های ساده.</li>
+  </ul>
+
+  <h3>۱.۴ صنعت و دولت</h3>
+  <table>
+    <thead><tr><th style="width:24%">نهاد</th><th>چه می‌کند</th></tr></thead>
+    <tbody>
+      <tr><td>SESAR / DLR / Idiap</td><td>پروژه‌های MALORCA و HAAWAII (تشخیص گفتار کمکی؛ WER زیر ۵٪)، ASRU در سطح TRL6 و لایسنس تجاری. سپس PROSA و STARFiSH (apron).</td></tr>
+      <tr><td>NATS / Searidge / Indra</td><td>برج دیجیتال با موتور بینایی ماشین «Aimee» (حمد، ویگو). این‌ها surveillance‌اند، نه ایجنت تصمیم‌گیر.</td></tr>
+      <tr><td>NASA Ames + Google Public Sector</td><td>تبدیل گفتار کنترلر زمینی (DFW) به دستور digital taxi؛ تیم LLM بالا.</td></tr>
+      <tr><td>FAA / MITRE</td><td>Intelligent Taxi Guidance (نمونه ۲۰۲۲)؛ پیش‌بینی ازدحام سطحی با ML (حدود ۲ ساعت جلوتر).</td></tr>
+      <tr><td>Airbus UpNext</td><td>DragonFly (۲۰۲۳): taxi و فرود خودکار سمت کابین، نه ATC.</td></tr>
+      <tr><td>MIT Lincoln Lab · Thales · Boeing</td><td>کار LLM/RL اخیری پیدا نشد (تأییدنشده).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>۱.۵ متن‌باز</h3>
+  <table>
+    <thead><tr><th>ریپو</th><th style="width:12%">ستاره</th><th>توضیح</th></tr></thead>
+    <tbody>
+      <tr><td dir="ltr">TUDelft-CNS-ATM/bluesky</td><td>۵۸۴</td><td>شبیه‌ساز استاندارد ATM؛ فعال (Oct 2026). لایسنس <b>MIT</b> (با GitHub API تأیید شد، ۲۶ نوامبر ۲۰۲۶).</td></tr>
+      <tr><td dir="ltr">openscope/openscope</td><td>۸۴۵</td><td>بازی ATC در مرورگر با داده فرودگاه واقعی؛ JS، سخت برای اتصال به ایجنت‌های Python.</td></tr>
+      <tr><td dir="ltr">mmp/vice</td><td>۸۶</td><td>کلاینت/شبیه‌ساز کنترلر VATSIM، فعال (GPL-3).</td></tr>
+      <tr><td dir="ltr">fvalka/atc-reinforcement-learning</td><td>۸۱</td><td>RL روی محیط gym؛ متوقف از ۲۰۲۲.</td></tr>
+      <tr><td dir="ltr">justas145/LLM_ATC · rgovindjee/gptc</td><td>۶ · ۲</td><td>کدهای پایان‌نامه‌ای LLM روی BlueSky.</td></tr>
+    </tbody>
+  </table>
+  <p class="lead">جمع‌بندی: کد متن‌باز LLM-ATC کوچک، کوتاه‌عمر و تقریباً همه en-route روی BlueSky است. هیچ‌کدام جذب (traction) واقعی ندارند.</p>
+</section>
+
+<!-- ================= GAPS ================= -->
+<section id="gaps">
+  <h2><span class="n">۲</span>شکاف‌ها: چه چیزی انجام نشده</h2>
+  <p class="lead">«پیدا نکردم» یعنی در این جست‌وجو دیده نشد؛ اثبات نبود نیست. در متن اپلای بنویس «تا جایی که بررسی کردم…».</p>
+  <table>
+    <thead><tr><th style="width:5%">#</th><th>شکاف</th><th style="width:22%">شدنی برای یک نفر؟</th></tr></thead>
+    <tbody>
+      <tr><td>۱</td><td>زنجیره کامل Approach → Tower → Ground → Apron → Gate با ایجنت‌های نقش‌محور و handoff صریح (کار NASA فقط en-route است)</td><td><span class="tag v">بله — هسته پروژه</span></td></tr>
+      <tr><td>۲</td><td>خلبان-ایجنت LLM با callsign، readback و خطای واقع‌گرایانه (Idiap یک pseudo-pilot غیر-LLM است)</td><td><span class="tag v">بله</span></td></tr>
+      <tr><td>۳</td><td>ایجنت مدیریت Gate/Apron (هیچ نتیجه‌ای پیدا نشد)</td><td><span class="tag v">بله</span></td></tr>
+      <tr><td>۴</td><td>بنچمارک کنترلر LLM برای ترمینال و زمین (کارهای فعلی en-route یا بازپخش آفلاین ترنسکریپت‌اند)</td><td><span class="tag v">بله</span></td></tr>
+      <tr><td>۵</td><td>harness ارزیابی باز و بازتولیدپذیر (کمتر ریپویی داده و سناریو منتشر می‌کند)</td><td><span class="tag v">بله</span></td></tr>
+      <tr><td>۶</td><td>سناریوهای مبتنی بر ترافیک و چیدمان واقعی (ADS-B + OSM + رویه‌ها)، نه ترافیک مصنوعی</td><td><span class="tag v">بله — با محدودیت‌های داده</span></td></tr>
+      <tr><td>۷</td><td>مقایسه LLM در برابر RL در برابر rule-based روی یک وظیفه ترمینال با معیارهای ایمنی و تأخیر</td><td><span class="tag v">بله</span></td></tr>
+      <tr><td>—</td><td>کارآزمایی انسانی با کنترلر واقعی، گواهی ایمنی، داده اختصاصی (ASDE-X، ضبط صدای کنترلر)</td><td><span class="tag u">خیر — خارج از توان یک نفر</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= DATA ================= -->
+<section id="data">
+  <h2><span class="n">۳</span>داده‌های واقعی</h2>
+  <p class="lead">قاعده کلی: <b>کد و اسکریپت دانلود را منتشر کن، نه خود داده</b>. چند منبع ODbL یا غیرتجاری‌اند.</p>
+
+  <table>
+    <thead><tr><th style="width:20%">دسته</th><th style="width:24%">منبع</th><th>دسترسی، محدودیت، مجوز</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="3">مسیر پرواز (ADS-B)</td><td><b>adsb.lol</b></td><td>API زنده بدون کلید؛ داده تاریخی به‌صورت dump روزانه readsb در GitHub Releases. <b>ODbL</b> (مشتقات باید باز بمانند). ← <b>بهترین گزینه برای replay</b>.</td></tr>
+      <tr><td><b>OpenSky</b> (REST / Trino)</td><td>REST با OAuth2؛ سهمیه روزانه ۴٬۰۰۰ credit برای حساب استاندارد؛ تاریخچه state vector فقط ۱ ساعت. تاریخچه بلندمدت فقط با <b>Trino</b>، که <b>رایگان فقط برای دانشگاهیان/نهادهای دولتی/مراجع هوانوردی</b> است و نیاز به تأیید دارد (واجد شرایط بودن متقاضی تحصیلی تأییدنشده).</td></tr>
+      <tr><td>adsb.fi · ADS-B Exchange · FlightAware · FR24</td><td>adsb.fi فقط شخصی/غیرتجاری و بدون تاریخچه؛ ADSBx و FR24 پولی؛ FlightAware Personal محدود و با شرایط صریح. <b>پیشنهاد: رد کن.</b></td></tr>
+      <tr><td rowspan="2">آب‌وهوا</td><td><b>aviationweather.gov</b></td><td>METAR/TAF با API بدون کلید (بررسی شد که کار می‌کند)؛ داده دولتی آمریکا، عمومی.</td></tr>
+      <tr><td>Iowa Mesonet</td><td>METAR/ASOS تاریخی به‌صورت CSV برای replay روز انتخابی.</td></tr>
+      <tr><td rowspan="4">چیدمان فرودگاه</td><td><b>OurAirports</b></td><td>باندها و فرکانس‌ها؛ public domain.</td></tr>
+      <tr><td><b>OpenStreetMap aeroway</b></td><td>runway، taxiway، apron، <code>parking_position</code>، <code>gate</code>، <code>holding_position</code>. ODbL. برچسب‌گذاری ناهمگن است؛ <b>کامل بودن برای فرودگاه منتخب را قبل از انتخاب بررسی کن</b> (شمارش خودکار ناموفق بود). Overpass نیاز به User-Agent واقعی دارد.</td></tr>
+      <tr><td><b>FAA NASR + CIFP</b></td><td>فرودگاه، fix، STAR/SID/approach (ARINC 424)؛ رایگان و public domain؛ «برای ناوبری نیست». فرمت از ۳ سپتامبر ۲۰۲۶ تغییر کرده؛ پارسر را چک کن.</td></tr>
+      <tr><td>OpenAIP · X-Plane Gateway · Navigraph</td><td>OpenAIP غیرتجاری؛ مجوز Gateway تأییدنشده؛ Navigraph برای پروژه بازتوزیع‌پذیر <b>قابل‌استفاده نیست</b>.</td></tr>
+      <tr><td>عملیات و زمان‌بندی</td><td><b>BTS On-Time</b></td><td>CSV ماهانه با taxi-in/out و wheels-on/off برای کالیبره کردن توزیع زمان taxi (بدون شناسه گیت).</td></tr>
+      <tr><td>عملکرد هواپیما</td><td><b>OpenAP</b> · BADA</td><td>OpenAP متن‌باز (LGPL گزارش شده) برای سرعت و نرخ‌های approach؛ BADA اختصاصی و غیرقابل‌اتکا.</td></tr>
+      <tr><td>صدا</td><td>ATCO2 · ATCOSIM · UWB-ATCC · LiveATC</td><td>ATCOSIM برای R&amp;D آزاد؛ UWB-ATCC <b>CC BY-NC-SA</b>؛ ATCO2 بخش کوچک آزاد و بخش بزرگ از ELDA؛ <b>LiveATC بازتوزیع و آموزش مدل منتشرشده ممنوع</b>.</td></tr>
+      <tr><td>مرجع عبارات</td><td>FAA JO 7110.65 · CAP 413 · ICAO 4444/9432</td><td>7110.65 رایگان؛ ICAO پولی (Doc 9432 حدود ۱۱۰ دلار) و بازتوزیع نکن؛ معادل رایگان بریتانیا CAP 413 (لینک جاری تأییدنشده).</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout warn"><b class="t">در دسترس نیست (برای یک نفر)</b>
+    ASDE-X / TFMS / داده سطحی FAA، تخصیص واقعی گیت‌ها، ضبط صدای کنترلر. شناسه گیت در هیچ دیتاست آزاد وجود ندارد؛ باید <b>گیت‌ها را شبیه‌سازی کنی و با موقعیت توقف نهایی در ADS-B اعتبارسنجی کنی</b>.
+  </div>
+
+  <h3>۳.۱ فرودگاه پیشنهادی</h3>
+  <div class="grid">
+    <div class="card"><b>KSAN (سن‌دیگو) — گزینه اول</b>
+      <p>یک باند اصلی، چیدمان taxi جمع‌وجور، CIFP و دیاگرام رایگان FAA، آمار taxi در BTS، پوشش ADS-B خوب.</p></div>
+    <div class="card"><b>EGKK (گتویک) — گزینه دوم</b>
+      <p>در عمل یک باند فعال، پوشش گیرنده اروپایی غنی، پوشش در OPDI. داده STAR بریتانیا فید رایگان انبوه ندارد.</p></div>
+  </div>
+  <p>نظر من: با <b>KSAN</b> شروع کن؛ چون زنجیره داده‌ای (CIFP + BTS + METAR + ADS-B) کامل‌تر و رایگان‌تر است. اگر هدفت مراکز اروپایی (مثلاً TU Delft) است، بعداً با اضافه کردن یک فرودگاه اروپایی «تعمیم‌پذیری» را هم نشان بده.</p>
+
+  <h3>۳.۲ سه تله عملی</h3>
+  <ul>
+    <li><b>ADS-B روی زمین ناقص است</b>: پرش موقعیت و حفره‌های پوشش؛ مسیرها را روی گراف OSM snap کن.</li>
+    <li><b>ODbL share-alike</b>: هر پایگاه داده مشتق‌شده منتشرشده باید باز باشد؛ فقط اسکریپت بگذار.</li>
+    <li><b>غیرتجاری بودن</b> چند منبع: برای پورتفولیو/اپلای مشکلی نیست، برای استارتاپ مشکل است.</li>
+  </ul>
+</section>
+
+<!-- ================= DOMAIN ================= -->
+<section id="domain">
+  <h2><span class="n">۴</span>دانش حوزه ATC (برای کسی که هوانورد نیست)</h2>
+  <p class="lead">علامت‌ها: <span class="tag v">V</span> منبع پشتیبان پیدا شد؛ <span class="tag u">M</span> از دانش عمومی ساب‌ایجنت بود و قبل از hard-code کردن باید با متن اصلی (7110.65 / Doc 4444) تطبیق داده شود.</p>
+
+  <h3>۴.۱ زنجیره نقش‌ها (پرواز ورودی)</h3>
+  <div class="flow">
+    <div class="s"><b>Center (ACC)</b><small>ارتفاع بالا؛ STAR و شروع فرود؛ handoff به Approach</small></div>
+    <div class="s"><b>Approach / TRACON</b><small>سکانس، ادغام، سرعت و هدایت (vector)، کلیرنس اپروچ؛ handoff به Tower حدود ۵–۱۰ NM مانده</small></div>
+    <div class="s"><b>Tower (Local)</b><small>باند: کلیرنس فرود، اشغال باند، go-around، خروجی باند</small></div>
+    <div class="s"><b>Ground</b><small>مسیر taxi، hold short، عبور از باند با کلیرنس جداگانه</small></div>
+    <div class="s"><b>Apron / Ramp</b><small>مسیر منطقه گیت؛ ممکن است ایرلاین/فرودگاه اداره کند</small></div>
+    <div class="s"><b>Gate</b><small>تخصیص قبلی؛ تصادم اشغال گیت می‌تواند تأخیر بیاورد</small></div>
+  </div>
+  <ul>
+    <li>Clearance Delivery فقط برای پروازهای خروجی است.</li>
+    <li>هر فرکانس یک کانال half-duplex مشترک است: هم‌زمان فقط یک نفر می‌تواند صحبت کند. <b>اشغال فرکانس را باید در شبیه‌ساز مدل کنی</b>؛ این یک محدودیت واقعی و جذاب برای ایجنت‌هاست.</li>
+  </ul>
+
+  <h3>۴.۲ نمونه جریان با عبارت‌ها (FAA، از دانش ساب‌ایجنت <span class="tag u">M</span>)</h3>
+  <pre>Pilot : Boston Approach, Delta 456, flight level 120 descending 100, information Charlie.
+ATC   : Delta 456, Boston Approach, radar contact, descend and maintain 8000, altimeter 29.92.
+Pilot : Descend and maintain 8000, Delta 456.
+ATC   : Delta 456, turn left heading 090, vectors for ILS runway 04R.
+ATC   : Delta 456, ... cleared ILS runway 04R approach.
+ATC   : Delta 456, contact Boston Tower 119.1.
+Pilot : Tower, Delta 456, ILS 04R, 5 mile final.
+ATC   : Delta 456, wind 050 at 10, runway 04R, cleared to land.
+ATC   : Delta 456, turn left next taxiway, contact Ground 121.9.
+ATC   : Delta 456, taxi to gate via Bravo, Alpha, hold short of runway 22L.
+Pilot : Taxi via Bravo, Alpha, hold short 22L, Delta 456.</pre>
+  <p>readback اجباری شامل ارتفاع، هدینگ، سرعت، باند و hold-short است. کنترلر باید readback غلط را بگیرد («negative…»). <b>این بهترین نقطه برای تزریق خطای خلبان و ارزیابی hearback است.</b></p>
+
+  <h3>۴.۳ محدودیت‌های اصلی</h3>
+  <table>
+    <thead><tr><th style="width:22%">موضوع</th><th>قاعده / مقدار</th></tr></thead>
+    <tbody>
+      <tr><td>فاصله راداری</td><td>۳ NM نزدیک آنتن و ۵ NM دورتر؛ ۱۰۰۰ فوت عمودی <span class="tag u">M</span>. روی final در شرایطی تا ۲٫۵ NM کاهش می‌یابد؛ بند ۵-۵-۴ و جدول‌های ۵-۵-۱/۵-۵-۲ در 7110.65 <span class="tag v">V</span>.</td></tr>
+      <tr><td>Wake turbulence</td><td>مقادیر قدیمی FAA (Heavy پشت Heavy ۴ NM، Large پشت Heavy ۵، Small پشت Heavy ۶) <span class="tag u">M</span>؛ RECAT دسته‌های A–F با جدول فاصله leader×follower <span class="tag v">V</span>. <b>ماتریس leader/follower را به‌صورت داده بارگذاری کن تا جدول‌ها قابل‌جایگزینی باشند.</b></td></tr>
+      <tr><td>باند</td><td>هم‌زمان یک هواپیما؛ زمان اشغال باند (ROT) معمولاً ۴۵–۶۰ ثانیه <span class="tag u">M</span> که تعیین‌کننده ظرفیت است.</td></tr>
+      <tr><td>Runway incursion</td><td>مهم‌ترین حالت شکست ایمنی در سطح زمین؛ علت‌های رایج: readback hold-short از دست رفته، باند اشتباه، عبور بدون کلیرنس.</td></tr>
+      <tr><td>A-CDM</td><td>ELDT→ALDT، EIBT→AIBT، AGHT؛ اشغال بودن گیت باعث hold روی taxiway/apron می‌شود <span class="tag v">V</span>.</td></tr>
+      <tr><td>اضطرار و آب‌وهوا</td><td>Mayday اولویت می‌گیرد؛ دید کم، باد و رعد و برق باعث تغییر پیکربندی باند، holding و divert.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>۴.۴ الگوریتم‌های baseline (ساده‌ترین شروع)</h3>
+  <table>
+    <thead><tr><th style="width:24%">مسئله</th><th>ادبیات</th><th style="width:28%">baseline برای پیاده‌سازی</th></tr></thead>
+    <tbody>
+      <tr><td>سکانس ورود / AMAN</td><td>Beasley 2000 (Aircraft Landing Problem)؛ Point Merge؛ مرور Olive 2021 (NP-hard)</td><td>FCFS با ماتریس wake؛ سپس Constrained Position Shifting</td></tr>
+      <tr><td>مسیریابی taxi</td><td>Rathinam، Balakrishnan، Lee &amp; Balakrishnan (DFW و دیترویت)</td><td>Dijkstra/A* + جدول رزرو زمانی؛ حل تعارض با FCFS</td></tr>
+      <tr><td>تخصیص گیت</td><td>Bouras 2014 (مرور)</td><td>حریصانه: اولین گیت سازگار، ترجیحاً نزدیک‌ترین/گیت ایرلاین</td></tr>
+    </tbody>
+  </table>
+
+  <h3>۴.۵ معیارها</h3>
+  <p>throughput (فرود در ساعت در هر باند نسبت به حد نظری ماتریس) · تأخیر (airborne holding، مسیر اضافه، ASMA additional time) · از دست دادن فاصله (تعداد، مدت، حداقل فاصله) · زمان taxi و طول صف · بار کاری (تعداد دستور به ازای هر هواپیما، اشغال فرکانس) · ایمنی و ارتباط (خطای readback/hearback، incursion، go-around).</p>
+</section>
+
+<!-- ================= ARCH ================= -->
+<section id="arch">
+  <h2><span class="n">۵</span>معماری و تکنولوژی</h2>
+
+  <h3>۵.۱ چه چیزی را ننویسیم و چه چیزی را بنویسیم</h3>
+  <ul>
+    <li><b>BlueSky برای بخش هوایی ایده خوبی است ولی نه برای زمین</b>: ground/taxi/gate ندارد، state سراسری دارد و رابط متنی stack. (ساب‌ایجنت دلیل را «GPL» هم گفته بود که درست نبود.) توصیه ساب‌ایجنت و من: هسته سبک خودت را بنویس و BlueSky را فقط به‌عنوان بک‌اند اختیاری پشت یک adapter بگذار (لایسنس MIT است، پس مشکل حقوقی نیست؛ دلیل، معماری است).</li>
+    <li><b>OpenTaxi</b> (PyPI، MIT، ۲۰۲۶) نزدیک‌ترین مدل زمینی آماده است، ولی کوچک و جوان است (نقشه فقط Changi). کدش را بخوان، شاید برای ایده گرفتن مفید باشد.</li>
+    <li>JSBSim / X-Plane / FlightGear برای ATC بی‌ربط‌اند؛ ایجنت‌ها دستور ATC می‌دهند، نه ورودی stick.</li>
+  </ul>
+
+  <h3>۵.۲ معماری پیشنهادی</h3>
+  <div class="arch">
+    <div class="row"><div class="b"><b>بارگذاری داده</b>OSM → گراف taxi · OurAirports → باندها · CIFP → STAR/approach · adsb.lol → ترافیک replay · METAR · OpenAP → سرعت‌ها</div></div>
+    <div class="row"><div class="b hl"><b>هسته شبیه‌ساز (Python)</b>tick ۱Hz با ضریب سرعت · RNG با seed · cinematic نقطه‌جرم برای هوا · مدل taxi روی گراف · کانال رادیویی مشترک half-duplex</div></div>
+    <div class="row">
+      <div class="b"><b>ایجنت‌های کنترلر</b>Approach · Tower · Ground · Gate/Apron — LLM قوی</div>
+      <div class="b"><b>ایجنت‌های خلبان</b>اسکریپت‌شده + LLM کوچک/محلی فقط برای رخدادهای غیرمعمول</div>
+      <div class="b sf"><b>لایه ایمنی (Safety net)</b>بین ایجنت و شبیه‌ساز؛ رد دستور ناایمن با بازخورد خطا به ایجنت</div>
+    </div>
+    <div class="row">
+      <div class="b"><b>Event bus تایپ‌شده</b>contact · instruction · readback · handoff · conflict · landed · vacated · parked</div>
+      <div class="b"><b>لاگ JSONL + replay</b>(tick, hash حالت, ایجنت, پرامپت, اکشن, پذیرفته/رد, تأخیر, توکن)</div>
+      <div class="b"><b>Eval scorer</b>baselineها، ablation، آمار seedها</div>
+    </div>
+    <div class="row"><div class="b hl"><b>رابط وب (TypeScript)</b>رادار (canvas) · نقشه زمین (MapLibre + deck.gl) · ترنسکریپت رادیو · TTS (Kokoro/Piper)</div></div>
+  </div>
+
+  <h3>۵.۳ تصمیم‌های کلیدی</h3>
+  <div class="grid">
+    <div class="card"><b>زمان را شبیه‌ساز نگه می‌دارد</b><p>هر ایجنت یک تابع بدون state است: <code>(observation, role prompt) → typed tool call</code>. هیچ framework نباید حلقه را در اختیار بگیرد (AutoGen و CrewAI حذف). این دو چیز را ممکن می‌کند: replay قطعی با لاگ ورودی/خروجی مدل، و کنترل هزینه.</p></div>
+    <div class="card"><b>ایجنت‌ها event-driven‌اند</b><p>کنترلر فقط با رخدادها بیدار می‌شود: تماس جدید، handoff، هشدار تداخل، timeout readback. هر tick برای هر ایجنت LLM صدا نزن.</p></div>
+    <div class="card"><b>اکشن‌های تایپ‌شده، نه متن آزاد</b><p><code>CLEARED_TO_LAND{callsign, runway}</code>، <code>TAXI{route, holdShort}</code>. متن رادیویی از روی اکشن با template رندر می‌شود؛ منبع حقیقت اکشن است. بررسی readback فیلد به فیلد با گرامر، نه با LLM.</p></div>
+    <div class="card"><b>پایتون برای هسته، TypeScript برای وب</b><p>ساب‌ایجنت TypeScript سرتاسری را پیشنهاد داد؛ من نمی‌پذیرم. OpenAP، OpenTaxi، BlueSky، networkx، shapely، RL و آمار همه Python‌اند و جامعه تحقیقاتی هم Python می‌خواهد. وب‌فرانت جدا با WebSocket کافی است.</p></div>
+    <div class="card"><b>فریم‌ورک LLM</b><p>مستقیم با SDK یا یک لایه نازک provider-neutral (Anthropic/OpenAI/Ollama) و schema پیدانتیک. Claude Agent SDK برای هر tick مناسب نیست (ابزار کدنویسی است). A2A لازم نیست؛ MCP را می‌شود بعداً به‌عنوان نمای نمایشی اضافه کرد تا Claude Desktop نقش کنترلر بازی کند.</p></div>
+    <div class="card"><b>صدا اختیاری و فاز آخر</b><p>ایجنت‌ها متن تولید می‌کنند؛ ASR/TTS یک «دمو» است. Whisper فاین‌تیون‌شده روی ATC + Kokoro/Piper؛ WER ادعاشده را روی صدای خودت بسنج.</p></div>
+  </div>
+</section>
+
+<!-- ================= EVAL ================= -->
+<section id="eval">
+  <h2><span class="n">۶</span>ارزیابی و ایمنی</h2>
+
+  <h3>۶.۱ سناریوها</h3>
+  <ul>
+    <li><b>replay روز واقعی</b> یک فرودگاه (ترافیک ADS-B + METAR همان روز) و مقایسه با «آنچه واقعاً رخ داد».</li>
+    <li><b>سناریوهای استرس</b>: ترافیک ۲× و ۳×، تغییر باند، تغییر باد، دید کم، taxiway بسته، go-around، پرواز NORDO، پرواز اضطراری، readback غلط خلبان، پیام خلبان حاوی prompt injection.</li>
+    <li>مجموعه سناریو منجمد و نسخه‌دار (لیست seed + manifest)؛ بدون این، نتایج قابل‌بازتولید نیست.</li>
+  </ul>
+
+  <h3>۶.۲ معیارها</h3>
+  <table>
+    <thead><tr><th style="width:20%">دسته</th><th>معیار</th></tr></thead>
+    <tbody>
+      <tr><td>ایمنی</td><td>تعداد/مدت/حداقل فاصله نقض جدایی؛ نقض در باند و incursion؛ نقض فاصله wake؛ نرخ دستورهای نامعتبر که validator گرفت (به ازای هر ۱۰۰ دستور).</td></tr>
+      <tr><td>کارایی</td><td>تأخیر ورود، زمان taxi-in، throughput باند، تعداد go-around، پروکسی سوخت/CO₂، تعداد دستور به ازای هر هواپیما.</td></tr>
+      <tr><td>کیفیت ارتباط</td><td>انطباق با فرازنویسی استاندارد، نرخ تطابق readback، <b>امتیاز خطا با وزن پیامد</b> (ایده 2605.11769)، churn دستورها.</td></tr>
+      <tr><td>مخصوص LLM</td><td>تأخیر، هزینه توکن، واریانس بین اجراها (seed ثابت)، مقاومت در برابر اغتشاش پرامپت.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>۶.۳ baselineها و ablationها</h3>
+  <ul>
+    <li><b>baseline</b>: FCFS rule-based (ضعیف‌ترین)، بهینه‌سازی/heuristic، Dijkstra + زمان‌بند taxi، RL (PPO/SAC تک‌عاملی و چندعاملی)، و «replay انسانی».</li>
+    <li><b>ablation</b> (ارزش پژوهشی اصلی): LLM تنها ↔ LLM + validator ↔ LLM + ابزار/بهینه‌ساز؛ LLM به‌عنوان planner سطح‌بالا و RL/optimizer مجری ↔ LLM مجری هر دستور؛ اندازه و خانواده مدل؛ با/بدون retrieval قوانین و نقشه فرودگاه؛ تک‌ایجنت ↔ تقسیم نقش؛ تأثیر آب‌وهوا، تراکم و خطای تزریق‌شده.</li>
+    <li><b>آمار</b>: حداقل ۳۰ seed برای هر سناریو، بازه اطمینان، مقایسه زوجی با هر baseline.</li>
+  </ul>
+
+  <h3>۶.۴ طبقه‌بندی خطاهای کنترلر LLM</h3>
+  <p>موجودیت ساختگی (callsign/taxiway/fix ناموجود) · پارامتر غلط (باند/ارتفاع/هدینگ؛ شدیدترین) · تعارض کلیرنس (دو هواپیما روی یک باند، فرود روی باند اشغال) · جدایی ناایمن (wake نادیده، تعارض taxi) · نقض یا ابهام فرازنویسی · ناتوانی در تشخیص readback غلط · فراموش کردن کلیرنس قبلی در دیالوگ بلند · تأخیر/timeout و ناسازگاری بین اجراها · تزریق پرامپت از سمت خلبان. هر دسته را تعریف کن، مثال بیاور و بشمار.</p>
+
+  <h3>۶.۵ چارچوب‌های نظارتی (فقط برای ساختار، نه ادعای گواهی)</h3>
+  <ul>
+    <li><b>EASA AI Concept Paper Issue 2</b> (مارس ۲۰۲۴) سطح ۱ و ۲؛ Issue 03 پیش‌نویس در ژوئن ۲۰۲۶ برای نظرخواهی منتشر شد (سطح ۳ و تکنیک‌های بیشتر) — وضعیت نهایی را خودت چک کن.</li>
+    <li><b>FAA Roadmap for AI Safety Assurance v1</b> (۲۰۲۴).</li>
+    <li>برای پروتوتایپ: بنویس «در سطح X هدف‌گذاری شده»، حوزه عملیاتی (ODD) را تعریف کن (فرودگاه، باندها، ترافیک، آب‌وهوا)، لاگ کامل داشته باش، آزمون خارج از توزیع (فرودگاه/آب‌وهوای دیده‌نشده) انجام بده و یک بخش کوتاه «assurance case» بنویس. هرگز ادعای certification نکن.</li>
+  </ul>
+</section>
+
+<!-- ================= OPINION ================= -->
+<section id="opinion">
+  <h2><span class="n">۷</span>نظر و موضع‌گیری من</h2>
+
+  <div class="callout info"><b class="t">اسم و جایگاه پیشنهادی</b>
+    <b>ATM-SIM</b> — «نخستین testbed باز و چندعاملی از اولین تماس تا گیت، روی ترافیک و چیدمان واقعی، با لایه ایمنی و بنچمارک». (فقط ادعا کن که <i>پیش‌تر ندیده‌ای</i>، نه اینکه وجود ندارد.)
+  </div>
+
+  <h3>چرا این جهت درست است</h3>
+  <ul>
+    <li>تحقیق نشان داد «ایجنت LLM در BlueSky برای en-route» دارد شلوغ می‌شود. سمتی که خالی مانده <b>ترمینال + زمین + گیت</b> و <b>ارزیابی بازتولیدپذیر</b> است.</li>
+    <li>ارزش پژوهشی در <b>ایمنی و ارزیابی</b> است، نه در اینکه LLM بتواند «فرود بدهد». لایه validator و taxonomy خطا همان بخشی است که داور و مصاحبه‌گر به آن علاقه دارد.</li>
+    <li>هسته قطعی‌گرا (فیزیک ساده، قوانین جدایی) + LLM فقط برای تصمیم و فرازنویسی، هم ارزان‌تر است و هم قابل‌دفاع‌تر.</li>
+  </ul>
+
+  <h3>جاهایی که با ساب‌ایجنت‌ها هم‌نظر نیستم یا محتاطم</h3>
+  <ul>
+    <li><b>زبان</b>: Python برای هسته (بالا توضیح دادم)، نه TypeScript سرتاسری.</li>
+    <li><b>ترتیب ساخت</b>: ساب‌ایجنت ارزیابی گفت «قبل از harness، pipeline کامل نساز». موافقم، با یک اصلاح: <b>یک برش نازک سرتاسری با ایجنت‌های اسکریپتی را در هفته اول بساز</b> (یک پرواز، از تماس تا گیت) تا هم مسیر داده و هم لاگ‌گیری از اول وجود داشته باشد.</li>
+    <li><b>صدا</b> را در هسته نگذار؛ جذاب است ولی زمان‌بر و ارزش پژوهشی کمتری دارد.</li>
+    <li><b>RL</b> را فقط به‌عنوان baseline برای وظیفه‌ای کوچک (سکانس ورود یا taxi) بیاور؛ آموزش RL کامل برای هر نقش، زمان پروژه را می‌خورد.</li>
+    <li><b>تکرارپذیری مدل‌های بسته</b>: API پولی در طول زمان تغییر می‌کند. حتماً چند مدل open-weight هم اجرا کن و لاگ را ذخیره کن.</li>
+  </ul>
+
+  <h3>ریسک‌ها</h3>
+  <table>
+    <thead><tr><th style="width:28%">ریسک</th><th>پاسخ</th></tr></thead>
+    <tbody>
+      <tr><td>دامنه خیلی بزرگ</td><td>اول فقط ورودی‌ها (arrival) روی یک فرودگاه و یک باند؛ خروجی‌ها خارج از دامنه.</td></tr>
+      <tr><td>داده ناقص روی زمین</td><td>گیت را شبیه‌سازی کن؛ ADS-B را فقط برای ترافیک هوایی و کالیبراسیون به‌کار ببر.</td></tr>
+      <tr><td>خطای دانش حوزه</td><td>از قوانین 7110.65 و CAP 413 استفاده کن؛ اگر ممکن شد دو سه دانشجوی هوانوردی/کنترلر برای بازبینی ترنسکریپت‌ها پیدا کن.</td></tr>
+      <tr><td>مجوز داده</td><td>اسکریپت دانلود بگذار، نه داده؛ جدول مجوز را در README بیاور.</td></tr>
+      <tr><td>ادعای بیش‌ازحد ایمنی</td><td>مرز «پروتوتایپ پژوهشی، نه عملیاتی» را صریح بنویس.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= PLAN ================= -->
+<section id="plan">
+  <h2><span class="n">۸</span>برنامه ۱۶ هفته‌ای (پاره‌وقت)</h2>
+  <div class="phase"><h4>فاز ۰ — هفته ۱: برش نازک سرتاسری</h4>
+    <p>انتخاب KSAN؛ بررسی کامل بودن OSM؛ بارگذاری باندها/گراف taxi؛ یک پرواز ورودی با ایجنت‌های اسکریپتی از تماس تا گیت؛ لاگ JSONL. <b>تحویل:</b> یک ویدیوی ۳۰ ثانیه‌ای از یک پرواز.</p></div>
+  <div class="phase"><h4>فاز ۱ — هفته ۲ تا ۴: محیط، قوانین، baseline</h4>
+    <p>هسته tick و کانال رادیویی؛ ماتریس wake؛ replay یک روز ADS-B و METAR؛ validator قطعی (جدایی، اشغال باند، مسیر taxi)؛ baselineهای FCFS/Dijkstra/گیت حریصانه؛ کد معیارها. <b>نقطه عطف:</b> baseline روی روز replay سرتاسری اجرا و تمام معیارها لاگ می‌شود.</p></div>
+  <div class="phase"><h4>فاز ۲ — هفته ۵ تا ۸: ایجنت‌های LLM و validator</h4>
+    <p>کنترلر تک‌ایجنت با اکشن تایپ‌شده ← تقسیم نقش (Approach/Tower/Ground/Gate)؛ خلبان LLM با readback و خطای تزریقی؛ با و بدون validator؛ حداقل دو مدل open-weight و یک مدل میزبانی‌شده؛ برچسب‌گذاری taxonomy خطا. <b>نقطه عطف:</b> جدول ablation اول و فهرست موارد شکست.</p></div>
+  <div class="phase"><h4>فاز ۳ — هفته ۹ تا ۱۲: RL، استرس، انتشار بنچمارک</h4>
+    <p>baseline RL (PPO/SAC) روی سکانس یا taxi؛ سناریوهای استرس و adversarial؛ بنچمارک v1 منجمد با seedها؛ Docker با یک دستور؛ بازه اطمینان. <b>نقطه عطف:</b> دیگری بتواند جدول اصلی را بازتولید کند.</p></div>
+  <div class="phase"><h4>فاز ۴ — هفته ۱۳ تا ۱۶: گزارش، دمو، تماس</h4>
+    <p>گزارش ۶ تا ۱۰ صفحه‌ای روی arXiv با محدودیت‌ها و assurance case؛ دمو وب (رادار + نقشه زمین + ترنسکریپت + تعویض نوع ایجنت)؛ ویدیوی ۹۰ ثانیه‌ای؛ بازبینی کوچک متخصص (در صورت امکان)؛ SOP و CV؛ ایمیل به دو سه گروه. <b>اختیاری بعد از انتشار:</b> صدا (ASR/TTS)، فرودگاه دوم، پروازهای خروجی.</p></div>
+</section>
+
+<!-- ================= RESUME ================= -->
+<section id="resume">
+  <h2><span class="n">۹</span>رزومه و اپلای</h2>
+
+  <h3>۹.۱ چه چیزی جلب‌توجه می‌کند</h3>
+  <ul>
+    <li>بنچمارک بازتولیدپذیر (یک دستور، seed، جدول نتایج، leaderboard).</li>
+    <li>اعتبار داده واقعی: replay یک روز واقعی و مقایسه خروجی ایجنت با رویداد واقعی («اگر هوش مصنوعی کنترل می‌کرد»).</li>
+    <li>گزارش فنی روی arXiv با baseline، ablation، taxonomy، بخش محدودیت و assurance case.</li>
+    <li>دمو زنده + ویدیوی ۹۰ ثانیه‌ای؛ ریپوی تمیز (README، Docker، تست، لایسنس، <code>CITATION.cff</code>، یادداشت مجوز داده).</li>
+    <li>صداقت: «ارزیابی‌شده در شبیه‌سازی تحت سناریوهای مشخص»، نه «ایمن» یا «گواهی‌شده».</li>
+  </ul>
+
+  <h3>۹.۲ چطور در CV و SOP بنویسی</h3>
+  <ul>
+    <li>با <b>سؤال پژوهشی</b> شروع کن: «آیا ایجنت‌های LLM می‌توانند کلیرنس ایمن صادر کنند؟ یک بنچمارک و لایه ایمنی ساختم و X٪ کاهش نقض جدایی اندازه گرفتم.»</li>
+    <li>اعداد را در یک خط CV بگذار: تعداد سناریو، seed، مدل، نتیجه کلیدی، لینک ریپو/arXiv/دمو.</li>
+    <li>سهم نوآورانه نسبت به نزدیک‌ترین مقاله‌ها را بگو (زنجیره تا گیت، replay واقعی، validator، taxonomy).</li>
+    <li>در SOP گروه و مقاله مشخص نام ببر؛ برای PhD یک سؤال پیگیری مشخص مطرح کن.</li>
+  </ul>
+
+  <h3>۹.۳ گروه‌ها و مراکز مرتبط</h3>
+  <table>
+    <thead><tr><th style="width:28%">مرکز</th><th>ارتباط</th></tr></thead>
+    <tbody>
+      <tr><td>TU Delft CNS/ATM (Hoekstra، Ellerbroek، Sun)</td><td>نگهدارنده BlueSky؛ LLM و RL برای حل تداخل؛ پایان‌نامه‌های RL سطح زمین. <b>تناسب مستقیم.</b></td></tr>
+      <tr><td>NASA Ames</td><td>تیم LLM در BlueSky؛ ATD-2 و زمان‌بندی سطحی.</td></tr>
+      <tr><td>NTU Singapore ATM Research Institute (Duong، Alam) · Saab–NTU</td><td>ارزیابی درک زبان ATC، RL تاکسی؛ مسیر قوی برای آسیا.</td></tr>
+      <tr><td>Georgia Tech · Purdue · GWU (Peng Wei)</td><td>نویسنده‌های مقاله NASA؛ MARL و LLM برای deconfliction.</td></tr>
+      <tr><td>EUROCONTROL · DLR · Idiap/BUT · SESAR AI projects</td><td>اعتماد به AI، گفتار ATC، قابلیت توضیح (MAHALO، ARTIMATION).</td></tr>
+      <tr><td>صنعت: NATS/Searidge، Saab، Frequentis، Thales، Airbus</td><td>شواهد استخدام فعلی پیدا نشد؛ صفحات career را خودت ببین.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>۹.۴ محل انتشار</h3>
+  <ul>
+    <li>اول <b>arXiv</b> (cs.AI یا cs.RO + eess.SY).</li>
+    <li><b>SESAR Innovation Days 2027</b> (مهلت SIDs 2026 گذشته؛ مهلت معمولاً حدود پایان سپتامبر/اول اکتبر)، <b>IATR&amp;D Symposium</b> (ادغام ICRAT و ATM Seminar؛ ۲۰۲۶ دلفت)، AIAA SciTech/Aviation، DASC، کارگاه‌های NeurIPS/ICML؛ و اگر بنچمارک منتشر کردی NeurIPS Datasets &amp; Benchmarks. مهلت‌ها را خودت چک کن.</li>
+    <li>ژورنال‌ها: Transportation Research Part C، Journal of Open Aviation Science (TU Delft)، Aerospace (MDPI)، IEEE T-ITS.</li>
+  </ul>
+
+  <h3>۹.۵ اشتباه‌های رایج</h3>
+  <p>ادعای «ایمن/گواهی‌شده» · دمو بدون baseline («نسبت به چه؟») · یک اجرا بدون seed و واریانس · judge مبتنی بر LLM بدون اعتبارسنجی انسانی · ساختن کل pipeline قبل از harness ارزیابی · قرار دادن داده یا کلید API غیرقابل‌بازتوزیع در ریپوی عمومی · نادیده گرفتن کارهای قبلی · منجمد نکردن بنچمارک.</p>
+</section>
+
+<!-- ================= CHECK ================= -->
+<section id="check">
+  <h2><span class="n">۱۰</span>چیزهایی که باید خودت دوباره چک کنی</h2>
+  <div class="callout bad"><b class="t">هشدار صداقت</b>
+    من ارجاع‌ها را مستقل بازبینی نکردم؛ همه از گزارش ساب‌ایجنت‌ها آمده است. چند شناسه arXiv و تاریخ ۲۰۲۶ از نتایج جست‌وجو ثبت شده‌اند. <b>قبل از ارجاع در SOP یا مقاله، هر مقاله را مستقیم باز کن.</b>
+  </div>
+  <ul>
+    <li><s><b>تناقض لایسنس BlueSky</b></s> — حل شد: با GitHub API بررسی شد و <b>MIT</b> است (ساب‌ایجنت تکنولوژی اشتباه گفته بود GPL). OpenAP هم <b>LGPL-3.0</b> است.</li>
+    <li>کامل بودن OSM aeroway برای KSAN/EGKK (شمارش خودکار ناموفق بود).</li>
+    <li>واجد شرایط بودن شما برای OpenSky Trino (به‌عنوان متقاضی تحصیلی/مستقل).</li>
+    <li>ویرایش جاری FAA 7110.65 (BB یا CC) و مقادیر جدایی علامت‌دار <span class="tag u">M</span> قبل از hard-code.</li>
+    <li>نسخه‌های کتابخانه‌ها (OpenAP، AI SDK و غیره) و مجوزهای FlightAware، X-Plane Gateway، ADR یوروکنترل.</li>
+    <li>وضعیت نهایی EASA Issue 03 و ماه انتشار نقشه راه FAA؛ مهلت‌های AIAA/DASC/NeurIPS.</li>
+    <li>ارقام خودگزارش‌شده (WER مدل‌های Whisper، دقت ۷۱٪ و ۹۶٫۱٪ مقاله NASA) را فقط به‌عنوان «گزارش‌شده» نقل کن.</li>
+  </ul>
+</section>
+
+</main>
+
+<footer><div class="wrap">
+  تولیدشده توسط Claude با پنج ساب‌ایجنت Sonnet · ۲۵ نوامبر ۲۰۲۶ · این سند تحقیق و برنامه است و مشاوره عملیاتی هوانوردی یا ایمنی نیست.
+</div></footer>
+</body>
+</html>

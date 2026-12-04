@@ -1,0 +1,24 @@
+# Data sources and their licences
+
+No third-party data is committed. Scripts download it into `data/` (git-ignored). Anything you publish that contains derived
+data (e.g. `runs/*/replay.json`, `web/replay.js`) must follow the source licence below.
+
+| Source | Used for | Licence / terms | Notes |
+|---|---|---|---|
+| [OurAirports](https://ourairports.com/data/) | Airports, runways, frequencies | Public domain | |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) via Overpass | Taxiways, stands, gates, terminals | **ODbL 1.0** (share-alike) | Derived databases must stay ODbL; show "© OpenStreetMap contributors" |
+| [aviationweather.gov](https://aviationweather.gov/) | METAR | US Government work | |
+| [adsb.lol history](https://github.com/adsblol) | Real traffic (Phase 1+) | **ODbL 1.0** | Same share-alike rules as OSM |
+| [OpenSky Network](https://opensky-network.org/) | Real traffic (alternative) | Research / non-commercial terms | Check their terms before redistributing |
+| [FAA NASR 28-day subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) | ARTCC boundaries, airways, fixes, navaids (E1+) | US Government work | Not for navigation |
+| FAA CIFP | SIDs, STARs, approaches (E1+) | US Government work | Not for navigation |
+| US Census TIGER cartographic boundaries | US state outlines for the map (E1+) | US Government work | |
+| NOAA GFS | Winds aloft (E1+) | US Government work | |
+
+Libraries considered (not vendored):
+
+| Library | Licence | Use |
+|---|---|---|
+| [OpenAP](https://github.com/TUDelft-CNS-ATM/openap) | LGPL-3.0 | Aircraft performance and fuel; import as an optional dependency, do not copy its code into this repo |
+| [BlueSky](https://github.com/TUDelft-CNS-ATM/bluesky) | MIT | Reference simulator / possible adapter |
+| EUROCONTROL BADA | Proprietary licence | Not used |
