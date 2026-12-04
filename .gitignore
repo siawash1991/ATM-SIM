@@ -7,3 +7,4 @@ web/replay.js
 .env*
 .claude/
 .DS_Store
+web/enroute.js

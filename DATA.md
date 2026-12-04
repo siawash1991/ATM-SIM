@@ -10,9 +10,10 @@ data (e.g. `runs/*/replay.json`, `web/replay.js`) must follow the source licence
 | [aviationweather.gov](https://aviationweather.gov/) | METAR | US Government work | |
 | [adsb.lol history](https://github.com/adsblol) | Real traffic (Phase 1+) | **ODbL 1.0** | Same share-alike rules as OSM |
 | [OpenSky Network](https://opensky-network.org/) | Real traffic (alternative) | Research / non-commercial terms | Check their terms before redistributing |
-| [FAA NASR 28-day subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) | ARTCC boundaries, airways, fixes, navaids (E1+) | US Government work | Not for navigation |
+| FAA Aeronautical Data Delivery Service (ArcGIS open data: Boundary_Airspace, ATS_Route, DesignatedPoints, NavaidComponents, Special_Use_Airspace) | ARTCC boundaries, airways, fixes, navaids, SUA (E1) | US Government work | Not for navigation; endpoint quota 6000 request units/min |
+| [FAA NASR 28-day subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) | Same data, authoritative cycle files (later) | US Government work | Not for navigation |
 | FAA CIFP | SIDs, STARs, approaches (E1+) | US Government work | Not for navigation |
-| US Census TIGER cartographic boundaries | US state outlines for the map (E1+) | US Government work | |
+| [Natural Earth](https://www.naturalearthdata.com/) admin-1, 1:50m | US state outlines (E1) | Public domain | |
 | NOAA GFS | Winds aloft (E1+) | US Government work | |
 
 Libraries considered (not vendored):
