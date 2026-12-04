@@ -74,6 +74,16 @@ A ladder, each step a baseline for the next:
 | **B2 learned (imitation)** | One network over the *set* of all flights (transformer / graph attention, shared weights) trained to reproduce B1 decisions and real ADS-B behaviour | Fast inference (amortised optimisation); handles variable traffic count |
 | **B3 learned (RL fine-tune)** | Same network, fine-tuned with reinforcement learning (centralised training, e.g. PPO/MAPPO) on fuel, CDO/CCO adherence, delay, track miles; safety violations end the episode and the safety net shields execution | Can beat the teacher where the optimiser's heuristics are weak |
 
+**B1 as built (E3, `atmsim/ersim.py`).** Deliberately simple so it stays explainable: first-come-first-served slots per
+arrival stream (180 s → 160 s spacing at the corner post), an SUA-free direct route on first contact, one climb clearance to
+cruise, top of descent from an idle-descent table, speed to meet the slot (linear holding), one path stretch, holding only as
+a last resort, and re-slotting when a flight can no longer make its slot. Conflicts use an 8-minute 4D probe and the cheapest
+fix first (speed for same-direction traffic, short offsets, then levels); a climb or descent is kept continuous by moving
+the level traffic in its way when that is clean. The MILP/CP-SAT scheduler above is still future work. Measured result
+(12 seeds × 60 flights): level flight in climb/descent −84 %, fuel −5 %, flight time −5 %, track ratio 1.050 → 1.029,
+0 losses, but more miles-in-trail misses at the TRACON hand-off (15 vs 8) and more upstream entry delay (0.29 vs 0.04 min
+per flight). Those two are the first things B2/B3 should learn to beat.
+
 Training data and loop:
 
 - **Scenarios** come from real days: flights entering ZLA from adsb.lol/OpenSky history give entry times, types and

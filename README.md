@@ -17,7 +17,7 @@ Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route 
 | 1 | Real KSAN traffic from ADS-B history, FCFS/optimised baselines, metrics harness comparing sim vs reality | Next |
 | E1 | En-route world for Los Angeles Center (ZLA): ARTCC boundaries, airways, fixes, navaids, SUA, US state map; airway vs direct vs SUA-free routing; web map | **Done** (winds and sector boundaries still open) |
 | E2 | Brain B0: scripted sector controllers (today's style) flying synthetic ZLA traffic, animated on the map | **Done** |
-| E3 | Brain B1: rolling-horizon optimiser (time-based sequencing, direct routes, CCO/CDO, 4D conflict resolution) | Planned |
+| E3 | Brain B1: one planner over every flight (time-based slots, SUA-free direct routes, CCO/CDO, 4D conflict resolution); B0 vs B1 on the same traffic, brain switch on the web map | **Done** |
 | E4 | Brain B2/B3: one learned network over all flights (imitation of B1 + real ADS-B, then RL with a safety shield) | Planned |
 | E5 | Web: en-route + approach views, Center → TRACON handoff into the Phase 0 chain | Planned |
 
@@ -31,28 +31,39 @@ python3 -m http.server 8765 --directory web    # open http://localhost:8765
 
 python3 fetch_enroute.py ZLA                   # E1: FAA en-route data for Los Angeles Center (~2 MB, rate-limited, ~7 min)
 python3 -m atmsim.enroute                      # airway vs direct vs SUA-free per city pair, writes web/enroute.js
-python3 -m atmsim.ersim --seed 0               # E2: 60 flights / 90 min under B0, writes runs/er_b0_s0/*, web/enroute_run.js
+python3 -m atmsim.ersim --seed 0               # E2/E3: same 60 flights under B0 and B1, writes runs/er_b*_s0/*, web/enroute_run.js
+python3 -m atmsim.ersim --compare 12           # B0 vs B1 table below (12 seeds, ~3 min)
 ```
 
 First E1 result (FL350, every SUA treated as active): KLAS→KSAN is 225 NM direct (crosses R-2501), 231 NM on the shortest
 SUA-free path and 301 NM on published jet airways; KPHX→KSAN 264 / 268 / 278 NM. That gap is the headroom the one-brain planner
 is meant to recover.
 
-**B0 baseline (E2)**: today's style, the reference every later brain must beat. 12 seeds × 60 synthetic flights (90 min each) between
-KLAX, KSAN, KLAS, KPHX and KSFO on filed jet airways; low/high sectors split at FL240 with a 90 s coordination delay; 5-minute
-route-following conflict probe (altitude first, then vectors); 10 NM miles-in-trail per arrival stream at the TRACON boundary
-(speed, then holding with an EFC time).
+**B0 vs B1 (E2, E3)**: same synthetic traffic, 12 seeds × 60 flights (90 min each) between KLAX, KSAN, KLAS, KPHX and KSFO.
+*B0* is today's style, the reference every later brain must beat: filed jet airways, low/high sectors split at FL240 with a
+90 s coordination delay (step climbs/descents), 5-minute conflict probe (altitude first, then vectors), 10 NM miles-in-trail
+per arrival stream at the TRACON boundary (speed, then holding). *B1* is the first "one brain": it sees each flight from
+first contact and gives it an SUA-free direct route, one climb to cruise (CCO), a time slot at its corner post met by speed
+(linear holding), a computed top of descent (CDO) and an 8-minute 4D conflict probe with cheapest-fix-first resolution.
 
-| Metric (per flight unless noted) | B0 |
-|---|---|
-| Losses of separation / hard-SUA infringements (720 flights) | 0 / 0 |
-| MIT violations at hand-off (521 arrivals) | 6 |
-| Arrivals at or below 11,000 ft at hand-off | 96 % |
-| Level flight while climbing / descending | 1.1 / 2.0 min |
-| Holding | 0.5 min |
-| Track miles flown / great-circle | 1.05 |
-| Fuel (fixed fuel-flow table, relative only) | 1.3 t |
-| Instructions incl. hand-offs | 8.9 |
+| Metric (12 seeds x 60 flights) | B0 | B1 |
+|---|---|---|
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 |
+| Validator rejections | 2 | 0 |
+| MIT violations at hand-off | 8 | 15 |
+| Arrivals at or below 11,000 ft at hand-off | 98.7 % | 99.8 % |
+| Level flight while climbing / descending (min per flight) | 1.25 / 1.38 | 0.24 / 0.17 |
+| Holding (min per flight) | 0.49 | 0.35 |
+| Upstream entry + departure release delay (min per flight) | 0.04 | 0.29 |
+| Flight time in ZLA (min per flight) | 23.6 | 22.4 |
+| Track miles / great-circle | 1.050 | 1.029 |
+| Fuel (relative model, kg per flight) | 1279 | 1212 |
+| Instructions incl. hand-offs (per flight) | 7.7 | 5.7 |
+
+B1 cuts level flight in climb and descent by 84 %, fuel and flight time by about 5 % and track miles by 2 %, with no losses.
+It is worse on two things, reported rather than hidden: more miles-in-trail misses at hand-off (15 vs 8 in 521 arrivals) and
+more upstream entry delay (traffic held one probe cycle longer before entering ZLA). Fuel is a fixed per-type table, so treat
+it as relative.
 
 Python 3.10+, standard library only. Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
@@ -65,7 +76,7 @@ atmsim/sim.py          tick-based kernel: flights, radio channels, validator (sa
 atmsim/agents.py       scripted Approach / Tower / Ground / Ramp controllers (baselines)
 atmsim/phraseology.py  instruction -> radio text, readbacks
 atmsim/enroute.py      en-route world (ARTCC, airway graph, SUA) + airway / free-route routing
-atmsim/ersim.py        en-route kernel (validator, truth monitor, metrics), B0 sector controllers, scenario generator
+atmsim/ersim.py        en-route kernel (validator, truth monitor, metrics), B0 sector controllers, B1 one-brain planner, scenarios
 fetch_enroute.py       FAA open data + Natural Earth + OurAirports for one ARTCC
 run.py                 scenario runner -> runs/<name>/{events.jsonl, metrics.json, replay.json}
 web/                   static viewers: approach replay (index.html), en-route map (enroute.html)
@@ -82,7 +93,8 @@ airways treated as two-way, no SIDs/STARs, no winds, sector boundaries not publi
 convex hulls of SUA (conservative); restricted/warning/prohibited areas are hard and always active, MOAs and alert areas are
 advisory. E2: synthetic traffic, point mass, instant turns, no wind, TRACONs are 30 NM rings, arrival streams are TRACON
 quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from a fixed per-type table (OpenAP later),
-upstream facilities only hand off separated traffic.
+upstream facilities only hand off separated traffic. E3: B1 uses first-come-first-served slots (no optimiser yet), constant-speed
+4D probe with a 1 NM buffer, no winds in the timing model.
 
 ### Optional: 3D view in Gods Eye View
 

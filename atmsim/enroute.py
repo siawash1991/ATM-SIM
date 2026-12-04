@@ -93,17 +93,19 @@ class EnRoute:
 
     def in_center(self, p): return inside(p, self.boundary)
 
-    def sua_hits(self, path, alt_ft):
-        """Names of SUA areas a path at alt_ft passes through. ponytail: treats every SUA as active (no schedule/NOTAM)."""
-        return [s["name"] for s in self.sua if s["type"] in HARD_SUA and s["floor"] <= alt_ft < s["ceil"] and any(path_hits(path, p) for p in s["polys"])]
+    def sua_hits(self, path, alt_ft, alt_hi=None):
+        """Names of hard SUA areas a path passes through at alt_ft (or anywhere in the band alt_ft..alt_hi).
+        ponytail: hard SUA is treated as always active (no schedule/NOTAM)."""
+        hi = alt_ft if alt_hi is None else alt_hi
+        return [s["name"] for s in self.sua if s["type"] in HARD_SUA and s["floor"] <= hi and alt_ft < s["ceil"] and any(path_hits(path, p) for p in s["polys"])]
 
     def free_route(self, a, b, alt_ft, margin_nm=3.0, max_iter=8):
-        """Shortest path a->b that avoids SUA active at alt_ft ("free route"): visibility graph around the
+        """Shortest path a->b that avoids hard SUA active at alt_ft (a number or a list of altitudes) ("free route"): visibility graph around the
         convex hulls (inflated by margin_nm) of the areas the current path hits, iterated until clean.
         ponytail: convex hulls are conservative for concave areas; exact polygons when the extra miles matter."""
-        obstacles, path = {}, [a, b]
+        obstacles, path, alts = {}, [a, b], alt_ft if isinstance(alt_ft, (list, tuple)) else [alt_ft]
         for _ in range(max_iter):
-            hit = [s for s in self.sua if s["type"] in HARD_SUA and s["name"] not in obstacles and s["floor"] <= alt_ft < s["ceil"]
+            hit = [s for s in self.sua if s["type"] in HARD_SUA and s["name"] not in obstacles and any(s["floor"] <= x < s["ceil"] for x in alts)
                    and any(path_hits(path, p) for p in s["polys"])]
             if not hit: return path, length(path)
             for s in hit:

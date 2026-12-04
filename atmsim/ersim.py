@@ -22,6 +22,16 @@ HOLD_R = 4.0              # holding circle radius, NM
 TYPES = {"B738": ("M", 450, 2500, 41000), "A321": ("M", 450, 2600, 39000), "E175": ("M", 430, 1800, 41000), "B789": ("H", 485, 5600, 43000)}
 FUEL_K = {"C": 2.0, "R": 1.0, "D": 0.35, "H": 1.1}   # phase multipliers on cruise fuel flow (climb/cruise/descent/hold)
 
+def gs_at(alt, cruise, cap=0.0):
+    """Nominal ground speed by altitude (no wind), optionally capped by a speed restriction."""
+    v = cruise if alt >= STRATUM else 250 if alt < 10000 else 320 + (alt - 10000) / (STRATUM - 10000) * (cruise - 320)
+    return min(v, cap) if cap else v
+
+def stream_of(er, dest, end):
+    """Arrival stream = destination + quadrant of the TRACON entry point (a corner post)."""
+    dx, dy = end[0] - er.airports[dest]["xy"][0], end[1] - er.airports[dest]["xy"][1]
+    return f"{dest}-{'N' if dy >= 0 else 'S'}{'E' if dx >= 0 else 'W'}"
+
 def roc(alt): return 2500.0 if alt < 10000 else 2000.0 if alt < 25000 else 1100.0      # climb rate, fpm
 
 @dataclass
@@ -38,7 +48,7 @@ class Flight:
         if self.cleared < self.alt - 1: return -ROD
         return 0.0
     def target_gs(self):
-        v = self.cruise if self.alt >= STRATUM else 250 if self.alt < 10000 else 320 + (self.alt - 10000) / (STRATUM - 10000) * (self.cruise - 320)
+        v = gs_at(self.alt, self.cruise)
         if self.hold: v = min(v, 240)
         return min(v, self.spd_cmd) if self.spd_cmd else v
     def remaining(self):
@@ -53,7 +63,7 @@ class ErSim:
         self.er, self.rng, self.t = er, random.Random(seed), 0.0
         self.fl, self.queue, self.ev, self.frames, self.brain = {}, [], [], [], None
         self.loss_open, self.sua_seen = set(), set()
-        self.stats = dict(losses=0, sua_infringements=0, rejections=0, instructions=0, handoffs=0, mit_violations=0, min_mit_nm=99.0, entry_delay_min=0.0)
+        self.stats = dict(losses=0, sua_infringements=0, rejections=0, instructions=0, handoffs=0, mit_violations=0, min_mit_nm=99.0, entry_delay_min=0.0, release_delay_min=0.0)
         self.last_handoff = {}
         seeds = [a for a in ("KLAX", "KLAS", "KSAN", "KPSP") if a in er.airports]
         self.sector_seeds = {a: er.airports[a]["xy"] for a in seeds}
@@ -65,17 +75,19 @@ class ErSim:
     # ---------- traffic ----------
     def add(self, spec): self.queue.append(spec); self.queue.sort(key=lambda s: s["at"])
 
-    def _spawn(self, sp):
+    def _make(self, sp):
         cat, cruise, ff, ceil = TYPES[sp["actype"]]
-        a = dict(cs=sp["cs"], actype=sp["actype"], cat=cat, orig=sp["orig"], dest=sp["dest"], path=sp["path"], rfl=sp["rfl"],
+        a = dict(cs=sp["cs"], actype=sp["actype"], cat=cat, orig=sp["orig"], dest=sp["dest"], path=list(sp["path"]), rfl=sp["rfl"],
                  cruise=cruise, ff=ff, ceil=ceil, arr=sp["arr"], x=sp["path"][0][0], y=sp["path"][0][1], alt=sp["alt"], t0=self.t)
-        f = Flight(**a); f.cleared = f.want = f.alt
-        if f.arr:                                                    # corner post = quadrant of the TRACON entry point
-            dx, dy = (f.path[-1][0] - self.er.airports[f.dest]["xy"][0], f.path[-1][1] - self.er.airports[f.dest]["xy"][1])
-            f.stream = f"{f.dest}-{'N' if dy >= 0 else 'S'}{'E' if dx >= 0 else 'W'}"
+        f = Flight(**a); f.cleared = f.want = f.alt; f.s["gc_nm"] = math.dist(sp["path"][0], sp["path"][-1])   # entry -> hand-off, fixed
+        if f.arr: f.stream = stream_of(self.er, f.dest, f.path[-1])
         f.at_cruise = f.alt >= f.rfl - 100; f.gs = f.target_gs()
         f.hdg = math.degrees(math.atan2(f.path[1][0] - f.x, f.path[1][1] - f.y)) % 360
-        f.sector = self.sector_of(f); self.fl[f.cs] = f
+        f.sector = self.sector_of(f)
+        return f
+
+    def _spawn(self, sp):
+        f = self._make(sp); self.fl[f.cs] = f
         self.log("spawn", cs=f.cs, actype=f.actype, orig=f.orig, dest=f.dest, alt=round(f.alt), rfl=f.rfl, sector=f.sector)
 
     def sector_of(self, f):
@@ -93,12 +105,23 @@ class ErSim:
             for g in self.fl.values():   # never clear through/into a level occupied by traffic that is already within 5 NM
                 if g is not f and not g.done and math.dist((f.x, f.y), (g.x, g.y)) < SEP_NM and lo - SEP_FT < g.alt < hi + SEP_FT and abs(alt - f.alt) > 1:
                     return "ALT_THROUGH_TRAFFIC"
+        if i.type == "ALT" and i.p["alt"] < f.alt - 1:              # descending: the next 60 NM of route must be clear of hard SUA in the band
+            ahead, left, p = [(f.x, f.y)], 60.0, (f.x, f.y)
+            for q in f.path[f.wp:]:
+                L = math.dist(p, q)
+                if L >= left: ahead.append((p[0] + (q[0] - p[0]) * left / L, p[1] + (q[1] - p[1]) * left / L)); break
+                ahead.append(q); left -= L; p = q
+            if self.er.sua_hits(ahead, i.p["alt"], f.alt): return "ALT_INTO_SUA"
         if i.type == "SPEED" and i.p["kt"] and not (220 <= i.p["kt"] <= f.cruise * 1.05): return "SPEED_OUT_OF_BOUNDS"
         if i.type == "HOLD":
             h = math.radians(f.hdg); cx, cy = f.x + HOLD_R * math.cos(h), f.y - HOLD_R * math.sin(h)
             circle = [(cx + HOLD_R * math.cos(k * math.pi / 8), cy + HOLD_R * math.sin(k * math.pi / 8)) for k in range(17)]
             lo, hi = min(f.alt, f.cleared), max(f.alt, f.cleared)
             if any(s["type"] in HARD_SUA and s["floor"] < hi + 1 and s["ceil"] > lo and any(path_hits(circle, p) for p in s["polys"]) for s in self.er.sua): return "HOLD_IN_SUA"
+        if i.type == "ROUTE":
+            path = [(f.x, f.y)] + [tuple(q) for q in i.p["path"]]
+            if math.dist(path[-1], f.path[-1]) > 0.5: return "ROUTE_ENDPOINT"            # hand-off point is agreed with the next unit
+            if self.er.sua_hits(path, min(f.alt, f.cleared), max(f.alt, f.cleared, f.rfl)): return "ROUTE_INTO_SUA"
         if i.type == "VECTOR":
             h = math.radians(i.p["hdg"]); d = f.gs * i.p["dur"] / 3600
             leg = [(f.x, f.y), (f.x + d * math.sin(h), f.y + d * math.cos(h))]
@@ -111,13 +134,14 @@ class ErSim:
         f = self.fl[i.cs]; f.s["instr"] += 1; self.stats["instructions"] += 1
         if i.type == "ALT":
             f.cleared = i.p["alt"]
-            if f.cleared < f.alt - 1 and f.cleared < f.rfl - 100: f.descending = True; f.at_cruise = True
+            if f.cleared < f.alt - 1 and f.cleared < f.rfl - 100 and (f.at_cruise or f.want < f.alt - 1): f.descending = True; f.at_cruise = True
         elif i.type == "SPEED": f.spd_cmd = i.p["kt"] or 0.0
         elif i.type == "HOLD":
             h = math.radians(f.hdg); cx, cy = f.x + HOLD_R * math.cos(h), f.y - HOLD_R * math.sin(h)
             f.hold = (cx, cy, math.atan2(f.y - cy, f.x - cx))
         elif i.type == "RESUME": f.hold = None
         elif i.type == "VECTOR": f.vector = (i.p["hdg"], self.t + i.p["dur"])
+        elif i.type == "ROUTE": f.path = [(f.x, f.y)] + [tuple(q) for q in i.p["path"]]; f.wp = 1; f.vector = None
         self.log("instr", cs=f.cs, role=i.role, itype=i.type, p=i.p, text=text or f"{f.cs}, {i.type.lower()} {i.p}")
         return True
 
@@ -141,7 +165,9 @@ class ErSim:
         f.s["flown_nm"] += d
         vs = f.vs(); f.alt = min(f.cleared, f.alt + vs * DT / 60) if vs > 0 else max(f.cleared, f.alt + vs * DT / 60) if vs < 0 else f.alt
         if f.alt >= f.rfl - 100: f.at_cruise = True
-        ph = f.phase(); f.s["fuel_kg"] += f.ff * FUEL_K[ph] * (1.15 if ph == "R" and f.alt < 20000 else 1.0) * DT / 3600
+        ph = f.phase()   # ponytail: cruise fuel flow scales ~(v/v_cruise)^2 when slowed; OpenAP when it matters
+        k = (1.15 if f.alt < 20000 else min(1.0, (f.gs / f.cruise) ** 2)) if ph == "R" else 1.0
+        f.s["fuel_kg"] += f.ff * FUEL_K[ph] * k * DT / 3600
         if ph == "H": f.s["hold_s"] += DT
         elif vs == 0 and not f.at_cruise: f.s["level_climb_s"] += DT
         elif vs == 0 and f.descending and f.arr and f.alt > HANDOFF_ALT + 100: f.s["level_desc_s"] += DT
@@ -149,7 +175,7 @@ class ErSim:
         if sec != f.sector: self.stats["handoffs"] += 1; f.s["instr"] += 1; self.log("handoff", cs=f.cs, frm=f.sector, to=sec); f.sector = sec
 
     def _finish(self, f):
-        f.done = True
+        f.done = True; f.s["time_s"] = self.t - f.t0
         if f.arr:
             prev = self.last_handoff.get(f.stream)
             if prev is not None:
@@ -178,8 +204,13 @@ class ErSim:
     def step(self):
         while self.queue and self.queue[0]["at"] <= self.t:
             sp = self.queue.pop(0)
-            if any(math.dist(sp["path"][0], (g.x, g.y)) < 2 * SEP_NM and abs(sp["alt"] - g.alt) < SEP_FT for g in self.active()):
+            nf = self._make(sp) if self.brain else None                # upstream's own probe: no conflict within 3 min of entry
+            if any(math.dist(sp["path"][0], (g.x, g.y)) < 2 * SEP_NM and abs(sp["alt"] - g.alt) < SEP_FT
+                   or nf and (self.brain.conflict(nf, g) or 999) <= 180 for g in self.active()):
                 sp["at"] += 30; self.stats["entry_delay_min"] += 0.5; self.add(sp); break   # upstream keeps it until the hand-off is clean
+            d = self.brain.release(self, sp) if sp.get("dep") and hasattr(self.brain, "release") else 0
+            if d > 0:                                                # departure release time (TBFM-style ground delay)
+                sp["at"] = self.t + d; self.stats["release_delay_min"] += d / 60; self.add(sp); continue
             self._spawn(sp)
         if self.brain: self.brain.act(self)
         for f in list(self.fl.values()):
@@ -196,10 +227,11 @@ class ErSim:
     def summary(self):
         fs = list(self.fl.values()); n = max(1, len(fs)); arr = [f for f in fs if f.arr]
         tot = lambda k: sum(f.s[k] for f in fs)
-        gc = sum(math.dist(f.path[0], f.path[-1]) for f in fs)
+        gc = tot("gc_nm")
         return dict(flights=len(fs), completed=sum(f.done for f in fs), **self.stats,
                     level_climb_min=round(tot("level_climb_s") / 60, 1), level_desc_min=round(tot("level_desc_s") / 60, 1),
                     hold_min=round(tot("hold_s") / 60, 1), fuel_t=round(tot("fuel_kg") / 1000, 2),
+                    time_min=round(sum(f.s.get("time_s", 0) for f in fs) / 60, 1),
                     flown_nm=round(tot("flown_nm")), great_circle_nm=round(gc), track_ratio=round(tot("flown_nm") / max(gc, 1), 3),
                     instr_per_flight=round((self.stats["instructions"] + self.stats["handoffs"]) / n, 2),
                     arrivals=len(arr), arrival_alt_ok=sum(1 for e in self.ev if e["type"] == "handoff_tracon" and e["ok"]))
@@ -211,36 +243,44 @@ class B0:
     filed airways, 5-min conflict probe, altitude-first resolution, low/high stratum hand-off with a coordination delay
     (step climbs/descents), descent started by distance, miles-in-trail at the TRACON boundary by speed then holding."""
     PROBE_S, LOOK_S, MIT_NM, METER_NM, COORD_S, BUF_NM = 12, 300, 10.0, 150.0, 90, 0.5
+    now = 0.0                                                         # sim time, for vector end in the probe
+    VEC_S = 180                                                       # vector length used in resolutions
 
     def __init__(self): self.next_probe = 0.0
 
     # --- probe ---
-    @staticmethod
-    def pos(f, t, cleared=None, hdg=None):
+    def pos(self, f, t, cleared=None, hdg=None, spd=None):
         c = f.cleared if cleared is None else cleared
         vs = roc(f.alt) if c > f.alt + 1 else -ROD if c < f.alt - 1 else 0
         alt = min(c, f.alt + vs * t / 60) if vs > 0 else max(c, f.alt + vs * t / 60)
         if f.hold: return f.hold[0], f.hold[1], alt
-        d = f.gs * t / 3600
-        if hdg is not None or f.vector:                              # straight line on a vector
-            h = math.radians(hdg if hdg is not None else f.vector[0]); return f.x + d * math.sin(h), f.y + d * math.cos(h), alt
-        p = (f.x, f.y)                                              # otherwise follow the cleared route through its waypoints
+        gs = f.gs if spd is None else min(f.gs, spd) if spd < f.gs else spd
+        d = gs * t / 3600
+        if hdg is not None or f.vector:                              # straight on the vector, then direct back to the route
+            h = math.radians(hdg if hdg is not None else f.vector[0])
+            vec_s = self.VEC_S if hdg is not None else max(0.0, f.vector[1] - B0.now)   # proposed vector, or what is left of the current one
+            tv = min(t, vec_s)
+            dv = gs * tv / 3600; x, y = f.x + dv * math.sin(h), f.y + dv * math.cos(h)
+            if tv >= t: return x, y, alt
+            p, d = (x, y), d - dv
+        else: p = (f.x, f.y)                                         # otherwise follow the cleared route through its waypoints
         for q in f.path[f.wp:]:
             L = math.dist(p, q)
             if d <= L: return p[0] + (q[0] - p[0]) * d / L, p[1] + (q[1] - p[1]) * d / L, alt
             d -= L; p = q
-        return p[0], p[1], alt
+        return None                                                  # handed off: no longer this Center's traffic
 
-    def conflict(self, f, g, cleared=None, hdg=None):
+    def conflict(self, f, g, cleared=None, hdg=None, spd=None, g_opt=None):
         if math.dist((f.x, f.y), (g.x, g.y)) > (f.gs + g.gs) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
         sep = SEP_NM + self.BUF_NM + (HOLD_R if f.hold or g.hold else 0)
         for t in range(0, self.LOOK_S + 1, 10):
-            a, b = self.pos(f, t, cleared, hdg), self.pos(g, t)
+            a, b = self.pos(f, t, cleared, hdg, spd), self.pos(g, t, **(g_opt or {}))
+            if a is None or b is None: return None
             if math.dist(a[:2], b[:2]) < sep and abs(a[2] - b[2]) < SEP_FT - 1: return t
         return None
 
-    def clean(self, sim, f, cleared=None, hdg=None):
-        return all(self.conflict(f, g, cleared, hdg) is None for g in sim.active() if g is not f)
+    def clean(self, sim, f, cleared=None, hdg=None, spd=None):
+        return all(self.conflict(f, g, cleared, hdg, spd) is None for g in sim.active() if g is not f)
 
     def say_alt(self, sim, f, alt, why):
         verb = "climb and maintain" if alt > f.alt + 1 else "descend and maintain" if alt < f.alt - 1 else "maintain"
@@ -309,14 +349,14 @@ class B0:
                 if HANDOFF_ALT - 1000 <= l <= m.ceil and self.clean(sim, m, cleared=l) and self.say_alt(sim, m, l, "traffic"): self.busy.add(m.cs); return True
             for dh in (30, -30, 60, -60):
                 h = (m.hdg + dh) % 360
-                if self.clean(sim, m, hdg=h) and sim.issue(Instr("VECTOR", m.cs, m.sector, {"hdg": round(h), "dur": 180}),
+                if self.clean(sim, m, hdg=h) and sim.issue(Instr("VECTOR", m.cs, m.sector, {"hdg": round(h), "dur": self.VEC_S}),
                                                          f"{m.cs}, turn {'right' if dh > 0 else 'left'} heading {round(h):03d}, vectors for traffic"):
                     self.busy.add(m.cs); return True
         sim.log("unresolved", a=f.cs, b=g.cs); return False
 
     def act(self, sim):
         if sim.t < self.next_probe: return
-        self.next_probe = sim.t + self.PROBE_S
+        self.next_probe = sim.t + self.PROBE_S; B0.now = sim.t
         act, self.busy = sim.active(), set()
         for f in act: self.update_want(sim, f)
         self.meter(sim)
@@ -329,6 +369,210 @@ class B0:
             for l in range(int(f.want), int(f.cleared), -step):      # furthest clean level toward the wanted one
                 if self.clean(sim, f, cleared=l):
                     self.say_alt(sim, f, l, "intent"); break
+
+
+# ---------- B1: one brain, rolling horizon ----------
+from collections import defaultdict
+from functools import lru_cache
+
+@lru_cache(maxsize=None)
+def _desc_table(cruise, cap):
+    """Idle-descent distance (NM) from each 1000 ft level down to the hand-off altitude."""
+    tab, d = {HANDOFF_ALT: 0.0}, 0.0
+    for a in range(HANDOFF_ALT + 1000, 46000, 1000):
+        d += gs_at(a - 500, cruise, cap) * (1000 / ROD) / 60; tab[a] = d
+    return tab
+
+def desc_nm(alt, cruise, cap=0.0):
+    tab = _desc_table(cruise, round(cap or 0)); a0 = max(HANDOFF_ALT, min(45000, int(alt // 1000 * 1000)))
+    return tab.get(a0, 0.0) + (alt - a0) / 1000 * (tab.get(a0 + 1000, tab[a0]) - tab[a0])
+
+
+class B1(B0):
+    """One planner that sees every flight from first contact (concept B1). Each flight gets, once:
+    a direct route avoiding hard SUA (same hand-off point as B0), a single climb clearance to cruise (CCO), and for arrivals a
+    time slot at its corner post (time-based metering over the whole Center; departures get a release time). Every minute the
+    slot is met by cruise speed (linear holding), a path stretch if speed is not enough, and holding only as a last resort;
+    descent starts at the computed top of descent (CDO). Conflicts use an 8-minute probe; cheapest fix first:
+    short lateral offset, then a level change for level traffic, a level-off only for climbing/descending traffic."""
+    LOOK_S, REPLAN_S, NEED_S, VMIN, TOD_NM, VEC_S = 480, 60, 160, 0.85, 12, 120
+    BUF_NM = 1.0                                                     # 4D probe ignores accel / descent slow-down: wider buffer
+
+    def __init__(self):
+        super().__init__(); self.seen, self.sta, self.slots, self.stretched, self.next_replan = set(), {}, defaultdict(list), set(), 0.0
+        self.spd_lock = {}                                           # cs -> time until which a spacing speed beats the metering speed
+
+    # --- timing model ---
+    def eta_s(self, f, cap, path=None):
+        """Time to the hand-off point at speed cap, integrating climb, cruise and the idle descent (10 s steps)."""
+        pts = path or ([f.hold[:2] if f.hold else (f.x, f.y)] + f.path[f.wp:])
+        R = sum(math.dist(p, q) for p, q in zip(pts, pts[1:])); alt, t, dsc = f.alt, 0.0, f.descending
+        while R > 0 and t < 4 * 3600:
+            if f.arr and (dsc or R <= desc_nm(alt, f.cruise, cap) + self.TOD_NM): dsc = True; alt = max(HANDOFF_ALT, alt - ROD / 6)
+            elif alt < f.rfl - 1: alt = min(f.rfl, alt + roc(alt) / 6)
+            R -= gs_at(alt, f.cruise, cap) / 360; t += 10
+        return t
+
+    def free_slot(self, stream, eta):
+        t, moved = eta, True
+        while moved:
+            moved = False
+            for s in sorted(self.slots[stream]):
+                if abs(t - s) < self.NEED_S: t = s + self.NEED_S; moved = True
+        return t
+
+    def direct(self, sim, f, start=None):
+        a = start or (f.x, f.y); hi = max(f.alt, f.rfl)
+        r = sim.er.free_route(a, f.path[-1], list(range(HANDOFF_ALT, int(hi) + 1, 2000)) + [hi])
+        return r[0][1:] if r else None
+
+    # --- departures: release time so the slot is met without airborne delay ---
+    def release(self, sim, sp):
+        if not sp["arr"]: return 0
+        f = sim._make(sp); d = self.direct(sim, f)
+        path = [(f.x, f.y)] + (d or f.path[1:])
+        eta = sim.t + self.eta_s(f, f.cruise, path); slot = self.free_slot(f.stream, eta)
+        absorb = self.eta_s(f, f.cruise * self.VMIN, path) - (eta - sim.t)
+        if slot - eta > absorb + 30: return round(slot - eta - absorb)
+        self.sta[f.cs] = slot; self.slots[f.stream].append(slot); return 0
+
+    # --- once per flight ---
+    def plan(self, sim, f):
+        d = self.direct(sim, f)
+        if d and sum(math.dist(p, q) for p, q in zip([(f.x, f.y)] + d, d)) < f.remaining() - 1:
+            sim.issue(Instr("ROUTE", f.cs, f.sector, {"path": [list(q) for q in d]}), f"{f.cs}, cleared direct, hand-off point")
+        f.want = f.rfl
+        if f.arr and f.cs not in self.sta:
+            slot = self.free_slot(f.stream, sim.t + self.eta_s(f, f.cruise))
+            self.sta[f.cs] = slot; self.slots[f.stream].append(slot)
+
+    def reslot(self, f, eta):
+        self.slots[f.stream].remove(self.sta[f.cs]); t = self.free_slot(f.stream, eta)
+        self.sta[f.cs] = t; self.slots[f.stream].append(t); return t
+
+    def stretch(self, sim, f, extra):
+        pts = [(f.x, f.y)] + f.path[f.wp:]
+        i = max(range(len(pts) - 1), key=lambda k: math.dist(pts[k], pts[k + 1])); p, q = pts[i], pts[i + 1]; L = math.dist(p, q)
+        if L < 40: return False
+        h = min(L / 2, math.sqrt(max(0.0, ((L + extra) / 2) ** 2 - (L / 2) ** 2)))
+        nx, ny = (q[1] - p[1]) / L, -(q[0] - p[0]) / L; mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+        for sgn in (1, -1):
+            new = pts[1:i + 1] + [(mx + sgn * h * nx, my + sgn * h * ny)] + pts[i + 1:]
+            ri = Instr("ROUTE", f.cs, f.sector, {"path": [list(v) for v in new], "why": "stretch"})
+            if not sim.validate(ri) and sim.issue(ri, f"{f.cs}, path stretch for spacing"): return True
+        return False
+
+    # --- every minute: meet the slot ---
+    def replan(self, sim, f):
+        if f.vector: return
+        if sim.er.sua_hits([(f.x, f.y)] + f.path[f.wp:], min(f.alt, f.cleared), max(f.alt, f.cleared, f.rfl if not f.descending else 0)):
+            d = self.direct(sim, f)
+            if d: sim.issue(Instr("ROUTE", f.cs, f.sector, {"path": [list(q) for q in d]}), f"{f.cs}, re-cleared direct")
+        if f.arr and f.descending and not f.hold and f.remaining() < desc_nm(f.alt, f.cruise, f.spd_cmd) and (f.spd_cmd or 999) > 260:
+            sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": 250}), f"{f.cs}, reduce speed 250 knots, descend via profile"); return   # behind the profile
+        if not f.arr or f.cs not in self.sta or f.hold: return
+        tgo, vmax, vmin = self.sta[f.cs] - sim.t, f.cruise, max(250.0, f.cruise * self.VMIN)
+        e_fast = self.eta_s(f, vmax)
+        if e_fast > tgo + 30: tgo = self.reslot(f, sim.t + e_fast) - sim.t    # slot lost (conflict fixes): take the next free one
+        if e_fast >= tgo - 10: cap = 0
+        elif self.eta_s(f, vmin) <= tgo:
+            cap, early = vmin, tgo - self.eta_s(f, vmin)
+            if early > 60 and f.cs not in self.stretched and f.remaining() > 80 and self.stretch(sim, f, early * vmin / 3600 * 0.9):
+                self.stretched.add(f.cs)
+            elif early > 60 and f.remaining() <= 45 and self.hold_ok(sim, f):
+                f.efc = sim.t + early; sim.issue(Instr("HOLD", f.cs, f.sector, {"efc": round(f.efc)}), f"{f.cs}, hold, expect further clearance in {round(early / 60)} minutes")
+            elif early > 60: self.reslot(f, sim.t + tgo - early)        # cannot lose the time: move up to an earlier free slot
+        else:
+            lo, hi = vmin, vmax
+            for _ in range(10):
+                mid = (lo + hi) / 2
+                if self.eta_s(f, mid) > tgo: lo = mid
+                else: hi = mid
+            cap = round(hi)
+        cur = f.spd_cmd or 0
+        if self.spd_lock.get(f.cs, 0) > sim.t: return
+        if f.descending and not (cap and cap < (cur or vmax) - 8): return  # after top of descent: only slow down (keeps the profile)
+        if cap and not self.clean(sim, f, spd=cap): return            # never slow into the path of traffic behind
+        if (cap == 0 and cur) or (cap and abs(cap - (cur or vmax)) >= 8):
+            sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": cap}), f"{f.cs}, " + (f"maintain {cap} knots" if cap else "resume normal speed"))
+
+    def update_want(self, sim, f):
+        if f.arr and f.remaining() <= desc_nm(f.alt, f.cruise, f.spd_cmd) + self.TOD_NM: f.want = HANDOFF_ALT   # top of descent: CDO
+        elif not f.descending: f.want = f.rfl                                                         # CCO: straight to cruise
+
+    def resolve(self, sim, f, g):
+        opts = []
+        for m in (f, g):
+            if m.hold: continue
+            same_dir = abs((f.hdg - g.hdg + 180) % 360 - 180) < 45       # speed only separates traffic going the same way
+            for dv in (-30, -60, 20) if same_dir else ():              # speed first (in-trail), within the speed envelope
+                v = round(m.gs + dv)
+                if 250 <= v <= m.cruise: opts.append((0.5 + abs(dv) / 60, m, "S", v))
+            if m.vs() == 0:
+                for dh in (20, -20, 35, -35): opts.append((1 + abs(dh) / 20, m, "V", dh))
+                for dl in ((-2000,) if m.descending else (2000, -2000)): opts.append((3, m, "A", round(m.alt / 1000) * 1000 + dl))
+            else:
+                up = m.vs() > 0                                        # level off ahead, or at most 1000 ft back: never reverse the climb/descent
+                for l in sorted({round(m.alt / 1000) * 1000 + k * 1000 for k in range(-2, 3)}, key=lambda l: abs(l - m.alt)):
+                    if (l - m.alt if up else m.alt - l) > -1000: opts.append((5, m, "A", l))
+                for dh in (30, -30): opts.append((6, m, "V", dh))
+        for _, m, kind, v in sorted(opts, key=lambda o: (o[0], -o[1].t0)):
+            if kind == "S":
+                if self.clean(sim, m, spd=v) and sim.issue(Instr("SPEED", m.cs, m.sector, {"kt": v}), f"{m.cs}, maintain {v} knots for spacing"):
+                    self.busy.add(m.cs); self.spd_lock[m.cs] = sim.t + 180; return True
+            elif kind == "V":
+                h = (m.hdg + v) % 360; vi = Instr("VECTOR", m.cs, m.sector, {"hdg": round(h), "dur": self.VEC_S})
+                if not sim.validate(vi) and self.clean(sim, m, hdg=h) and sim.issue(Instr("VECTOR", m.cs, m.sector, {"hdg": round(h), "dur": self.VEC_S}),
+                                                         f"{m.cs}, turn {'right' if v > 0 else 'left'} heading {round(h):03d} for traffic, then direct"):
+                    self.busy.add(m.cs); return True
+            elif HANDOFF_ALT - 1000 <= v <= m.ceil and v != m.cleared and self.clean(sim, m, cleared=v) and self.say_alt(sim, m, v, "traffic"):
+                self.busy.add(m.cs); return True
+        sim.log("unresolved", a=f.cs, b=g.cs); return False
+
+    def make_room(self, sim, f, alt):
+        """Keep a climb/descent continuous: give the level traffic in the way a small offset or speed change instead.
+        Succeeds only if, afterwards, the full climb/descent and every moved aircraft probe clean."""
+        moves = []
+        for g in sim.active():
+            if g is f or self.conflict(f, g, cleared=alt) is None: continue
+            if g.vs() != 0 or g.hold or g.cs in self.busy: return False
+            for kind, v in (("S", round(g.gs - 30)), ("V", (g.hdg + 20) % 360), ("V", (g.hdg - 20) % 360), ("S", round(g.gs - 60))):
+                opt = {"spd": v} if kind == "S" else {"hdg": v}
+                if kind == "S" and not 250 <= v <= g.cruise: continue
+                if self.conflict(f, g, cleared=alt, g_opt=opt) is None and self.clean(sim, g, **opt):
+                    moves.append((g, kind, v)); break
+            else: return False
+        for g, kind, v in moves:
+            i = Instr("SPEED", g.cs, g.sector, {"kt": v}) if kind == "S" else Instr("VECTOR", g.cs, g.sector, {"hdg": round(v), "dur": self.VEC_S})
+            if sim.validate(i): return False
+        for g, kind, v in moves:
+            sim.issue(Instr("SPEED", g.cs, g.sector, {"kt": v}) if kind == "S" else Instr("VECTOR", g.cs, g.sector, {"hdg": round(v), "dur": self.VEC_S}),
+                      f"{g.cs}, " + (f"maintain {v} knots" if kind == "S" else f"turn heading {round(v):03d}") + f" for {f.cs}'s continuous {'climb' if alt > f.alt else 'descent'}")
+            self.busy.add(g.cs); self.spd_lock[g.cs] = sim.t + 180
+        return bool(moves) and self.clean(sim, f, cleared=alt)
+
+    def act(self, sim):
+        if sim.t < self.next_probe: return
+        self.next_probe = sim.t + self.PROBE_S; B0.now = sim.t
+        act, self.busy = sim.active(), set()
+        for f in act:
+            if f.cs not in self.seen: self.seen.add(f.cs); self.plan(sim, f)
+            if f.hold and sim.t >= f.efc: sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
+        if sim.t >= self.next_replan:
+            self.next_replan = sim.t + self.REPLAN_S
+            for f in act: self.replan(sim, f)
+        for f in act: self.update_want(sim, f)
+        for i, f in enumerate(act):
+            for g in act[i + 1:]:
+                if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None: self.resolve(sim, f, g)
+        for f in act:
+            if abs(f.cleared - f.want) < 1 or f.cs in self.busy: continue
+            if not self.clean(sim, f, cleared=f.want) and self.make_room(sim, f, f.want): self.say_alt(sim, f, f.want, "cco/cdo"); continue
+            step = 1000 if f.want > f.cleared else -1000
+            for l in range(int(f.want), int(f.cleared), -step):
+                if self.clean(sim, f, cleared=l): self.say_alt(sim, f, l, "intent"); break
+
+BRAINS = {"b0": B0, "b1": B1}
 
 
 # ---------- scenario ----------
@@ -383,7 +627,7 @@ def scenario(er, seed=0, n=48, minutes=90):
         key = (o if start_inside else ("entry", o, d))
         at = max(at, last.get(key, -1e9) + 180); last[key] = at      # departures / entries no closer than 3 min
         out.append(dict(at=round(at), cs=f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}", actype=actype, orig=o, dest=d, path=path,
-                        rfl=rfl, arr=er.in_center(er.airports[d]["xy"]), alt=12000 if start_inside else rfl))
+                        rfl=rfl, arr=er.in_center(er.airports[d]["xy"]), alt=12000 if start_inside else rfl, dep=start_inside))
     return sorted(out, key=lambda s: s["at"])
 
 
@@ -394,20 +638,55 @@ def run(er=None, brain=None, seed=0, n=48, minutes=90, max_t=4 * 3600):
     return sim
 
 
-def export_web(sim, out):
-    instr = [e for e in sim.ev if e["type"] in ("instr", "separation_loss", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
-    d = dict(frames=sim.frames, events=instr[:4000], metrics=sim.summary(), brain=type(sim.brain).__name__,
-             routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
-    out.write_text("window.ERRUN=" + json.dumps(d, separators=(",", ":")) + ";\n")
+def compare_table(er, seeds, n, minutes):
+    """Markdown table, totals over all flights of all seeds; per-flight values divide by the flight count."""
+    rows = [("Losses of separation / hard-SUA infringements", lambda T, F: f"{T['losses']} / {T['sua_infringements']}"),
+            ("Validator rejections", lambda T, F: T["rejections"]),
+            ("MIT violations at hand-off", lambda T, F: T["mit_violations"]),
+            ("Arrivals at or below 11,000 ft at hand-off", lambda T, F: f"{100 * T['arrival_alt_ok'] / T['arrivals']:.1f} %"),
+            ("Level flight while climbing / descending (min per flight)", lambda T, F: f"{T['level_climb_min'] / F:.2f} / {T['level_desc_min'] / F:.2f}"),
+            ("Holding (min per flight)", lambda T, F: f"{T['hold_min'] / F:.2f}"),
+            ("Upstream entry + departure release delay (min per flight)", lambda T, F: f"{(T['entry_delay_min'] + T['release_delay_min']) / F:.2f}"),
+            ("Flight time in ZLA (min per flight)", lambda T, F: f"{T['time_min'] / F:.1f}"),
+            ("Track miles / great-circle", lambda T, F: f"{T['flown_nm'] / T['great_circle_nm']:.3f}"),
+            ("Fuel (relative model, kg per flight)", lambda T, F: f"{1000 * T['fuel_t'] / F:.0f}"),
+            ("Instructions incl. hand-offs (per flight)", lambda T, F: f"{T['instr_per_flight'] / seeds:.1f}")]
+    tot = {}
+    for b in BRAINS:
+        T = defaultdict(float)
+        for seed in range(seeds):
+            for k, v in run(er, BRAINS[b](), seed, n, minutes).summary().items():
+                if isinstance(v, (int, float)): T[k] += v
+        tot[b] = T
+    out = [f"| Metric ({seeds} seeds x {n} flights) | " + " | ".join(b.upper() for b in tot) + " |", "|---|" + "---|" * len(tot)]
+    for T in tot.values():
+        for k, v in T.items(): T[k] = int(v) if v == int(v) else v
+    for name, fn in rows: out.append(f"| {name} | " + " | ".join(str(fn(T, T["flights"])) for T in tot.values()) + " |")
+    return "\n".join(out)
+
+
+def export_web(sims, out):
+    """All runs (same seed, different brains) into one file, so the viewer can switch brains."""
+    runs = {}
+    for sim in sims:
+        instr = [e for e in sim.ev if e["type"] in ("instr", "separation_loss", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
+        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:4000], metrics=sim.summary(), brain=type(sim.brain).__name__,
+                                              routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
+    out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
 
 
 if __name__ == "__main__":
     import argparse, pathlib
     ap = argparse.ArgumentParser(); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--n", type=int, default=60)
-    ap.add_argument("--minutes", type=int, default=90); a = ap.parse_args()
-    root = pathlib.Path(__file__).resolve().parent.parent
-    sim = run(seed=a.seed, n=a.n, minutes=a.minutes)
-    out = root / "runs" / f"er_b0_s{a.seed}"; out.mkdir(parents=True, exist_ok=True)
-    (out / "events.jsonl").write_text("\n".join(json.dumps(e) for e in sim.ev))
-    m = sim.summary(); (out / "metrics.json").write_text(json.dumps(m, indent=1)); print(json.dumps(m, indent=1))
-    export_web(sim, root / "web" / "enroute_run.js")
+    ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "all"])
+    ap.add_argument("--compare", type=int, metavar="SEEDS", help="print the B0 vs B1 table over seeds 0..SEEDS-1 and exit")
+    a = ap.parse_args()
+    root = pathlib.Path(__file__).resolve().parent.parent; er, sims = EnRoute("ZLA"), []
+    if a.compare:
+        print(compare_table(er, a.compare, a.n, a.minutes)); raise SystemExit
+    for b in (BRAINS if a.brain == "all" else [a.brain]):
+        sim = run(er, brain=BRAINS[b](), seed=a.seed, n=a.n, minutes=a.minutes); sims.append(sim)
+        out = root / "runs" / f"er_{b}_s{a.seed}"; out.mkdir(parents=True, exist_ok=True)
+        (out / "events.jsonl").write_text("\n".join(json.dumps(e) for e in sim.ev))
+        m = sim.summary(); (out / "metrics.json").write_text(json.dumps(m, indent=1)); print(b, json.dumps(m))
+    export_web(sims, root / "web" / "enroute_run.js")
