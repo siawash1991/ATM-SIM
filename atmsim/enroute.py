@@ -6,6 +6,8 @@ from collections import defaultdict
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+HARD_SUA = ("R", "W", "P")   # restricted, warning, prohibited: hard obstacles, always active.
+# ponytail: MOAs / alert areas are advisory for IFR here (real rule: IFR may transit an active MOA only with separation).
 R_NM = 3440.065
 
 def _alt(val, uom, code):
@@ -93,7 +95,7 @@ class EnRoute:
 
     def sua_hits(self, path, alt_ft):
         """Names of SUA areas a path at alt_ft passes through. ponytail: treats every SUA as active (no schedule/NOTAM)."""
-        return [s["name"] for s in self.sua if s["floor"] <= alt_ft < s["ceil"] and any(path_hits(path, p) for p in s["polys"])]
+        return [s["name"] for s in self.sua if s["type"] in HARD_SUA and s["floor"] <= alt_ft < s["ceil"] and any(path_hits(path, p) for p in s["polys"])]
 
     def free_route(self, a, b, alt_ft, margin_nm=3.0, max_iter=8):
         """Shortest path a->b that avoids SUA active at alt_ft ("free route"): visibility graph around the
@@ -101,7 +103,7 @@ class EnRoute:
         ponytail: convex hulls are conservative for concave areas; exact polygons when the extra miles matter."""
         obstacles, path = {}, [a, b]
         for _ in range(max_iter):
-            hit = [s for s in self.sua if s["name"] not in obstacles and s["floor"] <= alt_ft < s["ceil"]
+            hit = [s for s in self.sua if s["type"] in HARD_SUA and s["name"] not in obstacles and s["floor"] <= alt_ft < s["ceil"]
                    and any(path_hits(path, p) for p in s["polys"])]
             if not hit: return path, length(path)
             for s in hit:

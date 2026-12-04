@@ -22,6 +22,11 @@ label{display:block;font-size:13px}
 .pair.on{border-color:var(--own);box-shadow:0 0 0 1px var(--own) inset}
 .k{font-variant-numeric:tabular-nums}.d{color:var(--direct)}.f{color:var(--free)}.a{color:var(--awy)}
 .note{font-size:12px;color:var(--muted)}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.ctl input[type=range]{flex:1;min-width:120px}
+button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+#feed{font:11.5px/1.5 ui-monospace,Menlo,monospace;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+#met{font:11.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre;color:var(--muted)}
+.C{color:#15803d}.R{color:var(--own)}.D{color:#c2410c}.H{color:var(--sua)}
 @media (max-width:820px){.wrap{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{border-left:0;border-top:1px solid var(--line)}}
 </style>
 </head>
@@ -30,6 +35,16 @@ label{display:block;font-size:13px}
 <div class="wrap">
   <canvas id="map"></canvas>
   <aside>
+    <div id="traffic" hidden>
+      <h2>Traffic · <span id="brain"></span> (today's sector control)</h2>
+      <div class="ctl"><button id="play">Play</button>
+        <select id="spd"><option>16</option><option selected>64</option><option>256</option></select><span class="note">x</span>
+        <span id="clk" class="note"></span></div>
+      <div class="ctl"><input id="sl" type="range" min="0" step="20" value="0"></div>
+      <div class="note"><span class="C">climb</span> · <span class="R">level</span> · <span class="D">descent</span> · <span class="H">holding</span> · click an aircraft for its route</div>
+      <h2>Controller instructions</h2><div id="feed"></div>
+      <h2>Run metrics</h2><div id="met"></div>
+    </div>
     <h2>Layers</h2>
     <label><input type="checkbox" data-l="states" checked> US states</label>
     <label><input type="checkbox" data-l="centers" checked> ARTCC boundaries</label>
@@ -38,6 +53,7 @@ label{display:block;font-size:13px}
     <label><input type="checkbox" data-l="sua" checked> Special use airspace at <select id="alt"><option value="35000">FL350</option><option value="24000">FL240</option><option value="12000">12000 ft</option><option value="0">all</option></select></label>
     <label><input type="checkbox" data-l="nav" checked> VORs / navaids</label>
     <label><input type="checkbox" data-l="apt" checked> Airports</label>
+    <label><input type="checkbox" data-l="pair" checked> City-pair comparison lines</label>
     <h2>Same city pair, three ways (FL350)</h2>
     <div class="note"><span class="d">— direct</span> · <span class="f">— shortest SUA-free path</span> · <span class="a">— published jet airways</span></div>
     <div id="pairs"></div>
@@ -48,6 +64,7 @@ label{display:block;font-size:13px}
   </aside>
 </div>
 <script src="enroute.js"></script>
+<script src="enroute_run.js"></script>
 <script>
 const E = window.ENROUTE, cv = document.getElementById("map"), cx = cv.getContext("2d");
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -82,13 +99,62 @@ function draw() {
   }
   for (const [n, lv, pts] of E.airways) if ((lv === "U" && on.hi) || (lv === "L" && on.lo)) { line(pts); cx.strokeStyle = css(lv === "U" ? "--hi" : "--lo"); cx.lineWidth = .8; cx.stroke(); }
   if (on.nav) for (const [id, x, y] of E.navaids) { const q = P([x, y]); cx.strokeStyle = css("--muted"); cx.strokeRect(q[0] - 2.5, q[1] - 2.5, 5, 5); if (view.s > 1.6) label(id, [x, y], css("--muted"), "10px system-ui"); }
-  const c = E.compare[sel];
+  const c = on.pair ? E.compare[sel] : null;
   if (c) for (const [k, v, dash] of [["direct_path", "--direct", [6, 4]], ["airway_path", "--awy", []], ["free_path", "--free", []]]) {
     line(c[k]); cx.setLineDash(dash); cx.strokeStyle = css(v); cx.lineWidth = 3; cx.stroke(); cx.setLineDash([]);
   }
   if (on.apt) for (const [id, x, y, t] of E.airports) if (t === "large_airport" || (c && (id === c.orig || id === c.dest))) {
     const q = P([x, y]); cx.fillStyle = css("--apt"); cx.beginPath(); cx.arc(q[0], q[1], 3.5, 0, 7); cx.fill(); label(id, [x, y], css("--apt"), "bold 11px system-ui");
   }
+  if (R) drawTraffic();
+}
+// ---------- traffic replay (window.ERRUN from atmsim/ersim.py) ----------
+const R = window.ERRUN, PH = { C: "#15803d", R: null, D: "#c2410c", H: null };
+let T = 0, playing = false, last = 0, pick = null;
+function acAt(t) {
+  const i = Math.max(0, Math.min(R.frames.length - 2, Math.floor((t - R.frames[0][0]) / 20)));
+  const a = R.frames[i], b = R.frames[i + 1], u = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0] || 1)));
+  const nb = Object.fromEntries(b.slice(1).map(r => [r[0], r]));
+  return a.slice(1).map(r => { const q = nb[r[0]] || r; return [r[0], r[1] + (q[1] - r[1]) * u, r[2] + (q[2] - r[2]) * u, Math.round(r[3] + (q[3] - r[3]) * u), r[4], r[5], r[6], r[7]]; });
+}
+function drawTraffic() {
+  const col = ph => ph === "R" ? css("--own") : ph === "H" ? css("--sua") : PH[ph];
+  if (pick && R.routes[pick]) { line(R.routes[pick]); cx.strokeStyle = css("--free"); cx.lineWidth = 2; cx.setLineDash([3, 3]); cx.stroke(); cx.setLineDash([]); }
+  for (const [cs, x, y, fl, gs, hdg, ph] of acAt(T)) {
+    const q = P([x, y]), h = hdg * Math.PI / 180, c = col(ph);
+    cx.strokeStyle = cx.fillStyle = c; cx.lineWidth = 1.5;
+    cx.beginPath(); cx.moveTo(q[0], q[1]); cx.lineTo(q[0] + Math.sin(h) * 14, q[1] - Math.cos(h) * 14); cx.stroke();
+    cx.fillRect(q[0] - 3, q[1] - 3, 6, 6);
+    if (view.s > 0.9 || cs === pick) { cx.font = (cs === pick ? "bold " : "") + "10.5px ui-monospace,Menlo,monospace";
+      cx.fillText(cs, q[0] + 7, q[1] - 6); cx.fillText(String(fl).padStart(3, "0") + " " + gs, q[0] + 7, q[1] + 6); }
+  }
+}
+if (R) {
+  document.getElementById("traffic").hidden = false; document.getElementById("brain").textContent = R.brain;
+  const sl = document.getElementById("sl"), clk = document.getElementById("clk"), feed = document.getElementById("feed"), pb = document.getElementById("play");
+  T = R.frames[0][0]; sl.min = T; sl.max = R.frames[R.frames.length - 1][0];
+  const m = R.metrics; document.getElementById("met").textContent = Object.entries(m).map(([k, v]) => k.padEnd(18) + v).join("\n");
+  const fmt = t => `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  function ui() {
+    sl.value = T; clk.textContent = fmt(T);
+    const evs = R.events.filter(e => e.t <= T && e.t > T - 600 && e.type !== "spawn").slice(-14).reverse();
+    feed.innerHTML = evs.map(e => `<div class="${e.type === "separation_loss" ? "H" : ""}">${fmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
+      e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft` : e.type === "exit_center" ? `${e.cs} leaves ZLA` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
+  }
+  pb.onclick = () => { playing = !playing; pb.textContent = playing ? "Pause" : "Play"; last = performance.now(); if (playing) requestAnimationFrame(tick); };
+  sl.oninput = () => { T = +sl.value; ui(); draw(); };
+  function tick(now) {
+    if (!playing) return;
+    T += (now - last) / 1000 * +document.getElementById("spd").value; last = now;
+    if (T >= +sl.max) { T = +sl.max; playing = false; pb.textContent = "Play"; }
+    ui(); draw(); if (playing) requestAnimationFrame(tick);
+  }
+  cv.addEventListener("click", e => {
+    const r = W(); let best = null, bd = 12;
+    for (const [cs, x, y] of acAt(T)) { const q = P([x, y]), d = Math.hypot(q[0] - (e.clientX - r.left), q[1] - (e.clientY - r.top)); if (d < bd) { bd = d; best = cs; } }
+    pick = best; draw();
+  });
+  ui();
 }
 const pairs = document.getElementById("pairs");
 E.compare.forEach((c, i) => {
