@@ -396,11 +396,12 @@ class B1(B0):
     descent starts at the computed top of descent (CDO). Conflicts use an 8-minute probe; cheapest fix first:
     short lateral offset, then a level change for level traffic, a level-off only for climbing/descending traffic."""
     LOOK_S, REPLAN_S, NEED_S, VMIN, TOD_NM, VEC_S = 480, 60, 160, 0.85, 12, 120
+    TACT_NM = 150                                                    # tactical in-trail spacing inside this distance to hand-off
     BUF_NM = 1.0                                                     # 4D probe ignores accel / descent slow-down: wider buffer
 
     def __init__(self):
         super().__init__(); self.seen, self.sta, self.slots, self.stretched, self.next_replan = set(), {}, defaultdict(list), set(), 0.0
-        self.spd_lock = {}                                           # cs -> time until which a spacing speed beats the metering speed
+        self.spd_lock, self.eta_now = {}, {}                             # spacing-speed locks (cs -> until), predicted hand-off times
 
     # --- timing model ---
     def eta_s(self, f, cap, path=None):
@@ -471,9 +472,14 @@ class B1(B0):
         if f.arr and f.descending and not f.hold and f.remaining() < desc_nm(f.alt, f.cruise, f.spd_cmd) and (f.spd_cmd or 999) > 260:
             sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": 250}), f"{f.cs}, reduce speed 250 knots, descend via profile"); return   # behind the profile
         if not f.arr or f.cs not in self.sta or f.hold: return
-        tgo, vmax, vmin = self.sta[f.cs] - sim.t, f.cruise, max(250.0, f.cruise * self.VMIN)
+        tgo, vmax, vmin = self.sta[f.cs] - sim.t, f.cruise, 250.0 if f.descending else max(250.0, f.cruise * self.VMIN)
         e_fast = self.eta_s(f, vmax)
         if e_fast > tgo + 30: tgo = self.reslot(f, sim.t + e_fast) - sim.t    # slot lost (conflict fixes): take the next free one
+        if f.remaining() <= self.TACT_NM:                                # last stretch: space behind whoever is really ahead
+            mine = self.eta_now.get(f.cs, sim.t + e_fast)
+            ahead = [e for cs, e in self.eta_now.items() if cs != f.cs and sim.fl[cs].stream == f.stream and e <= mine]
+            lead = max(ahead + [sim.last_handoff.get(f.stream, -1e9)])
+            tgo = max(tgo, lead + self.NEED_S - sim.t)
         if e_fast >= tgo - 10: cap = 0
         elif self.eta_s(f, vmin) <= tgo:
             cap, early = vmin, tgo - self.eta_s(f, vmin)
@@ -560,6 +566,7 @@ class B1(B0):
             if f.hold and sim.t >= f.efc: sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
         if sim.t >= self.next_replan:
             self.next_replan = sim.t + self.REPLAN_S
+            self.eta_now = {f.cs: sim.t + self.eta_s(f, f.spd_cmd) + (max(0.0, f.efc - sim.t) if f.hold else 0) for f in act if f.arr}
             for f in act: self.replan(sim, f)
         for f in act: self.update_want(sim, f)
         for i, f in enumerate(act):

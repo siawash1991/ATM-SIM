@@ -50,20 +50,20 @@ first contact and gives it an SUA-free direct route, one climb to cruise (CCO), 
 |---|---|---|
 | Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 |
 | Validator rejections | 2 | 0 |
-| MIT violations at hand-off | 8 | 15 |
-| Arrivals at or below 11,000 ft at hand-off | 98.7 % | 99.8 % |
-| Level flight while climbing / descending (min per flight) | 1.25 / 1.38 | 0.24 / 0.17 |
-| Holding (min per flight) | 0.49 | 0.35 |
-| Upstream entry + departure release delay (min per flight) | 0.04 | 0.29 |
-| Flight time in ZLA (min per flight) | 23.6 | 22.4 |
-| Track miles / great-circle | 1.050 | 1.029 |
-| Fuel (relative model, kg per flight) | 1279 | 1212 |
-| Instructions incl. hand-offs (per flight) | 7.7 | 5.7 |
+| MIT violations at hand-off | 8 | 9 |
+| Arrivals at or below 11,000 ft at hand-off | 98.7 % | 99.6 % |
+| Level flight while climbing / descending (min per flight) | 1.25 / 1.38 | 0.22 / 0.14 |
+| Holding (min per flight) | 0.49 | 0.20 |
+| Upstream entry + departure release delay (min per flight) | 0.04 | 0.25 |
+| Flight time in ZLA (min per flight) | 23.6 | 22.6 |
+| Track miles / great-circle | 1.050 | 1.030 |
+| Fuel (relative model, kg per flight) | 1279 | 1216 |
+| Instructions incl. hand-offs (per flight) | 7.7 | 6.0 |
 
-B1 cuts level flight in climb and descent by 84 %, fuel and flight time by about 5 % and track miles by 2 %, with no losses.
-It is worse on two things, reported rather than hidden: more miles-in-trail misses at hand-off (15 vs 8 in 521 arrivals) and
-more upstream entry delay (traffic held one probe cycle longer before entering ZLA). Fuel is a fixed per-type table, so treat
-it as relative.
+B1 cuts level flight in climb and descent by about 85 %, holding by 60 %, fuel by 5 %, flight time by 4 % and track miles
+by 2 %, with no losses and miles-in-trail at hand-off on par with B0 (9 vs 8 misses in 521 arrivals). The price is upstream
+entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight). Fuel
+is a fixed per-type table, so treat it as relative.
 
 Python 3.10+, standard library only. Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
@@ -94,7 +94,8 @@ convex hulls of SUA (conservative); restricted/warning/prohibited areas are hard
 advisory. E2: synthetic traffic, point mass, instant turns, no wind, TRACONs are 30 NM rings, arrival streams are TRACON
 quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from a fixed per-type table (OpenAP later),
 upstream facilities only hand off separated traffic. E3: B1 uses first-come-first-served slots (no optimiser yet), constant-speed
-4D probe with a 1 NM buffer, no winds in the timing model.
+4D probe with a 1 NM buffer, inside 150 NM of hand-off a tactical in-trail check spaces each arrival behind the
+flight really ahead of it, no winds in the timing model.
 
 ### Optional: 3D view in Gods Eye View
 

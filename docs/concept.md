@@ -77,12 +77,14 @@ A ladder, each step a baseline for the next:
 **B1 as built (E3, `atmsim/ersim.py`).** Deliberately simple so it stays explainable: first-come-first-served slots per
 arrival stream (180 s → 160 s spacing at the corner post), an SUA-free direct route on first contact, one climb clearance to
 cruise, top of descent from an idle-descent table, speed to meet the slot (linear holding), one path stretch, holding only as
-a last resort, and re-slotting when a flight can no longer make its slot. Conflicts use an 8-minute 4D probe and the cheapest
-fix first (speed for same-direction traffic, short offsets, then levels); a climb or descent is kept continuous by moving
-the level traffic in its way when that is clean. The MILP/CP-SAT scheduler above is still future work. Measured result
-(12 seeds × 60 flights): level flight in climb/descent −84 %, fuel −5 %, flight time −5 %, track ratio 1.050 → 1.029,
-0 losses, but more miles-in-trail misses at the TRACON hand-off (15 vs 8) and more upstream entry delay (0.29 vs 0.04 min
-per flight). Those two are the first things B2/B3 should learn to beat.
+a last resort, re-slotting when a flight can no longer make its slot, and inside 150 NM of hand-off a tactical check that
+spaces each arrival behind the flight really ahead of it (descending aircraft may slow to 250 kt). Conflicts use an 8-minute
+4D probe and the cheapest fix first (speed for same-direction traffic, short offsets, then levels); a climb or descent is
+kept continuous by moving the level traffic in its way when that is clean. The MILP/CP-SAT scheduler above is still future
+work. Measured result (12 seeds × 60 flights): level flight in climb/descent about −85 %, holding −60 %, fuel −5 %, flight
+time −4 %, track ratio 1.050 → 1.030, 0 losses, miles-in-trail misses on par with B0 (9 vs 8), but more upstream entry delay
+(0.25 vs 0.04 min per flight). That delay, and the remaining misses after holding, are the first things B2/B3 should learn
+to beat.
 
 Training data and loop:
 
