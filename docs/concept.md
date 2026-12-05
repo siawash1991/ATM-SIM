@@ -81,10 +81,20 @@ a last resort, re-slotting when a flight can no longer make its slot, and inside
 spaces each arrival behind the flight really ahead of it (descending aircraft may slow to 250 kt). Conflicts use an 8-minute
 4D probe and the cheapest fix first (speed for same-direction traffic, short offsets, then levels); a climb or descent is
 kept continuous by moving the level traffic in its way when that is clean. The MILP/CP-SAT scheduler above is still future
-work. Measured result (12 seeds × 60 flights): level flight in climb/descent about −85 %, holding −60 %, fuel −5 %, flight
-time −4 %, track ratio 1.050 → 1.030, 0 losses, miles-in-trail misses on par with B0 (9 vs 8), but more upstream entry delay
+work. Measured result (12 seeds × 60 flights): level flight in climb/descent about −80 %, holding −30 %, fuel −5 %, flight
+time −5 %, track ratio 1.050 → 1.021, 0 losses, miles-in-trail misses close to B0 (10 vs 8), but more upstream entry delay
 (0.25 vs 0.04 min per flight). That delay, and the remaining misses after holding, are the first things B2/B3 should learn
 to beat.
+
+**B2 as built (E4, `atmsim/b2.py`, `atmsim/b2_train.py`).** Behaviour cloning of B1, scoped to the tactical layer: the
+first-contact plan (route + slot) and the end of a hold stay algorithmic; every 12 s the network picks one of 19 manoeuvre
+classes per flight and a deterministic primitive supplies the number. Input per flight: 35 own features (state, intent,
+slot error, B1 probe outputs) and its 8 nearest neighbours (15 features each, in the own heading frame) through one
+attention head; about 10 k parameters, trained with PyTorch, exported as JSON and run in plain Python (no torch at run time).
+Safety shield: the probe vetoes unsafe net actions and B1's resolver handles whatever conflict is left. Result on unseen seeds
+0 to 11: 0 losses with the shield (the net gives 97 % of the instructions), 18 losses without it; slightly better track and
+fuel than B1, more miles-in-trail misses (13 vs 10). Next: DAgger (query B1 on states B2 visits), then B3 (RL fine-tune behind
+the same shield, reward = delay + fuel + level flight + MIT, hard penalty on shield interventions).
 
 Training data and loop:
 

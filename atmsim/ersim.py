@@ -34,6 +34,14 @@ def stream_of(er, dest, end):
 
 def roc(alt): return 2500.0 if alt < 10000 else 2000.0 if alt < 25000 else 1100.0      # climb rate, fpm
 
+def climb_alt(alt, c, t):
+    """Altitude after t seconds climbing toward c, with the climb rate falling at 10,000 and 25,000 ft (as _move flies it)."""
+    while t > 0 and alt < c:
+        top = min(c, 10000 if alt < 10000 else 25000 if alt < 25000 else c); r = roc(alt) / 60
+        if alt + r * t <= top: return alt + r * t
+        t -= (top - alt) / r; alt = top
+    return min(alt, c)
+
 @dataclass
 class Flight:
     cs: str; actype: str; cat: str; orig: str; dest: str; path: list; rfl: float; cruise: float; ff: float; ceil: float
@@ -252,8 +260,7 @@ class B0:
     # --- probe ---
     def pos(self, f, t, cleared=None, hdg=None, spd=None):
         c = f.cleared if cleared is None else cleared
-        vs = roc(f.alt) if c > f.alt + 1 else -ROD if c < f.alt - 1 else 0
-        alt = min(c, f.alt + vs * t / 60) if vs > 0 else max(c, f.alt + vs * t / 60)
+        alt = climb_alt(f.alt, c, t) if c > f.alt + 1 else max(c, f.alt - ROD * t / 60) if c < f.alt - 1 else f.alt
         if f.hold: return f.hold[0], f.hold[1], alt
         gs = f.gs if spd is None else min(f.gs, spd) if spd < f.gs else spd
         d = gs * t / 3600
@@ -473,30 +480,46 @@ class B1(B0):
         if f.arr and f.descending and not f.hold and f.remaining() < desc_nm(f.alt, f.cruise, f.spd_cmd) and (f.spd_cmd or 999) > 260:
             sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": 250}), f"{f.cs}, reduce speed 250 knots, descend via profile"); return   # behind the profile
         if not f.arr or f.cs not in self.sta or f.hold: return
-        tgo, vmax, vmin = self.sta[f.cs] - sim.t, f.cruise, 250.0 if f.descending else max(250.0, f.cruise * self.VMIN)
-        e_fast = self.eta_s(f, vmax)
+        tgo, e_fast = self.slot_tgo(sim, f)
+        cap, early = self.cap_for(f, tgo, e_fast)
+        if early > 60 and f.cs not in self.stretched and f.remaining() > 80 and self.stretch(sim, f, early * cap / 3600 * 0.9):
+            self.stretched.add(f.cs)
+        elif early > 60 and f.remaining() <= 45 and self.hold_ok(sim, f): self.hold(sim, f, early)
+        elif early > 60: self.reslot(f, sim.t + tgo - early)            # cannot lose the time: move up to an earlier free slot
+        self.say_speed(sim, f, cap)
+
+    def slot_tgo(self, sim, f):
+        """Seconds until the slot (a lost slot is replaced by the next free one; near hand-off, spaced behind whoever is really ahead)."""
+        tgo, e_fast = self.sta[f.cs] - sim.t, self.eta_s(f, f.cruise)
         if e_fast > tgo + 30: tgo = self.reslot(f, sim.t + e_fast) - sim.t    # slot lost (conflict fixes): take the next free one
         if f.remaining() <= self.TACT_NM:                                # last stretch: space behind whoever is really ahead
             mine = self.eta_now.get(f.cs, sim.t + e_fast)
             ahead = [e for cs, e in self.eta_now.items() if cs != f.cs and sim.fl[cs].stream == f.stream and e <= mine]
             lead = max(ahead + [sim.last_handoff.get(f.stream, -1e9)])
             tgo = max(tgo, lead + self.NEED_S - sim.t)
-        if e_fast >= tgo - 10: cap = 0
-        elif self.eta_s(f, vmin) <= tgo:
-            cap, early = vmin, tgo - self.eta_s(f, vmin)
-            if early > 60 and f.cs not in self.stretched and f.remaining() > 80 and self.stretch(sim, f, early * vmin / 3600 * 0.9):
-                self.stretched.add(f.cs)
-            elif early > 60 and f.remaining() <= 45 and self.hold_ok(sim, f):
-                f.efc = sim.t + early; sim.issue(Instr("HOLD", f.cs, f.sector, {"efc": round(f.efc)}), f"{f.cs}, hold, expect further clearance in {round(early / 60)} minutes")
-            elif early > 60: self.reslot(f, sim.t + tgo - early)        # cannot lose the time: move up to an earlier free slot
-        else:
-            lo, hi = vmin, vmax
-            for _ in range(10):
-                mid = (lo + hi) / 2
-                if self.eta_s(f, mid) > tgo: lo = mid
-                else: hi = mid
-            cap = round(hi)
-        cur = f.spd_cmd or 0
+        return tgo, e_fast
+
+    def vmin(self, f): return 250.0 if f.descending else max(250.0, f.cruise * self.VMIN)
+
+    def cap_for(self, f, tgo, e_fast):
+        """(speed cap that meets the slot, 0 = none; seconds still early at minimum speed)."""
+        vmin, vmax = self.vmin(f), f.cruise
+        if e_fast >= tgo - 10: return 0, 0.0
+        e_slow = self.eta_s(f, vmin)
+        if e_slow <= tgo: return vmin, tgo - e_slow
+        lo, hi = vmin, vmax
+        for _ in range(10):
+            mid = (lo + hi) / 2
+            if self.eta_s(f, mid) > tgo: lo = mid
+            else: hi = mid
+        return round(hi), 0.0
+
+    def hold(self, sim, f, early):
+        f.efc = sim.t + early
+        return sim.issue(Instr("HOLD", f.cs, f.sector, {"efc": round(f.efc)}), f"{f.cs}, hold, expect further clearance in {round(early / 60)} minutes")
+
+    def say_speed(self, sim, f, cap):
+        cur, vmax = f.spd_cmd or 0, f.cruise
         if self.spd_lock.get(f.cs, 0) > sim.t: return
         if f.descending and not (cap and cap < (cur or vmax) - 8): return  # after top of descent: only slow down (keeps the profile)
         if cap and not self.clean(sim, f, spd=cap): return            # never slow into the path of traffic behind
@@ -558,16 +581,23 @@ class B1(B0):
             self.busy.add(g.cs); self.spd_lock[g.cs] = sim.t + 180
         return bool(moves) and self.clean(sim, f, cleared=alt)
 
-    def act(self, sim):
-        if sim.t < self.next_probe: return
+    def begin(self, sim):
+        """Bookkeeping at the start of a probe cycle (shared with B2): first-contact plan, end of holds, predicted hand-off times."""
         self.next_probe = sim.t + self.PROBE_S; B0.now = sim.t
         act, self.busy = sim.active(), set()
         for f in act:
             if f.cs not in self.seen: self.seen.add(f.cs); self.plan(sim, f)
             if f.hold and sim.t >= f.efc: sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
-        if sim.t >= self.next_replan:
+        tick = sim.t >= self.next_replan
+        if tick:
             self.next_replan = sim.t + self.REPLAN_S
             self.eta_now = {f.cs: sim.t + self.eta_s(f, f.spd_cmd) + (max(0.0, f.efc - sim.t) if f.hold else 0) for f in act if f.arr}
+        return act, tick
+
+    def act(self, sim):
+        if sim.t < self.next_probe: return
+        act, tick = self.begin(sim)
+        if tick:
             for f in act: self.replan(sim, f)
         for f in act: self.update_want(sim, f)
         for i, f in enumerate(act):
@@ -634,7 +664,9 @@ def scenario(er, seed=0, n=48, minutes=90):
         at = rng.uniform(0, minutes * 60)
         key = (o if start_inside else ("entry", o, d))
         at = max(at, last.get(key, -1e9) + 180); last[key] = at      # departures / entries no closer than 3 min
-        out.append(dict(at=round(at), cs=f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}", actype=actype, orig=o, dest=d, path=path,
+        cs = f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}"
+        while cs in {o["cs"] for o in out}: cs = f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}"   # callsigns are unique
+        out.append(dict(at=round(at), cs=cs, actype=actype, orig=o, dest=d, path=path,
                         rfl=rfl, arr=er.in_center(er.airports[d]["xy"]), alt=12000 if start_inside else rfl, dep=start_inside))
     return sorted(out, key=lambda s: s["at"])
 
@@ -646,8 +678,9 @@ def run(er=None, brain=None, seed=0, n=48, minutes=90, max_t=4 * 3600):
     return sim
 
 
-def compare_table(er, seeds, n, minutes):
+def compare_table(er, seeds, n, minutes, brains=None):
     """Markdown table, totals over all flights of all seeds; per-flight values divide by the flight count."""
+    brains = brains or BRAINS
     rows = [("Losses of separation / hard-SUA infringements", lambda T, F: f"{T['losses']} / {T['sua_infringements']}"),
             ("Validator rejections", lambda T, F: T["rejections"]),
             ("MIT violations at hand-off", lambda T, F: T["mit_violations"]),
@@ -658,12 +691,14 @@ def compare_table(er, seeds, n, minutes):
             ("Flight time in ZLA (min per flight)", lambda T, F: f"{T['time_min'] / F:.1f}"),
             ("Track miles / great-circle", lambda T, F: f"{T['flown_nm'] / T['great_circle_nm']:.3f}"),
             ("Fuel (relative model, kg per flight)", lambda T, F: f"{1000 * T['fuel_t'] / F:.0f}"),
-            ("Instructions incl. hand-offs (per flight)", lambda T, F: f"{T['instr_per_flight'] / seeds:.1f}")]
+            ("Instructions incl. hand-offs (per flight)", lambda T, F: f"{T['instr_per_flight'] / seeds:.1f}"),
+            ("Learned brain: instructions from the net / from the shield", lambda T, F: f"{T['net_actions']:.0f} / {T['shield_fixes']:.0f}" if "net_actions" in T else "-")]
     tot = {}
-    for b in BRAINS:
+    for b in brains:
         T = defaultdict(float)
         for seed in range(seeds):
-            for k, v in run(er, BRAINS[b](), seed, n, minutes).summary().items():
+            br = brains[b](); m = run(er, br, seed, n, minutes).summary(); m.update(getattr(br, "b2", {}))
+            for k, v in m.items():
                 if isinstance(v, (int, float)): T[k] += v
         tot[b] = T
     out = [f"| Metric ({seeds} seeds x {n} flights) | " + " | ".join(b.upper() for b in tot) + " |", "|---|" + "---|" * len(tot)]
@@ -678,7 +713,7 @@ def export_web(sims, out):
     runs = {}
     for sim in sims:
         instr = [e for e in sim.ev if e["type"] in ("instr", "separation_loss", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
-        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:4000], metrics=sim.summary(), brain=type(sim.brain).__name__,
+        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:4000], metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
                                               routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
     out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
 
@@ -686,13 +721,15 @@ def export_web(sims, out):
 if __name__ == "__main__":
     import argparse, pathlib
     ap = argparse.ArgumentParser(); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--n", type=int, default=60)
-    ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "all"])
+    ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "b2", "b2_noshield", "all"])
     ap.add_argument("--compare", type=int, metavar="SEEDS", help="print the B0 vs B1 table over seeds 0..SEEDS-1 and exit")
     a = ap.parse_args()
+    from .b2 import B2, B2NoShield, WEIGHTS                          # learned brain, if trained (python -m atmsim.b2_train)
+    if WEIGHTS.exists(): BRAINS.update(b2=B2, b2_noshield=B2NoShield)
     root = pathlib.Path(__file__).resolve().parent.parent; er, sims = EnRoute("ZLA"), []
     if a.compare:
         print(compare_table(er, a.compare, a.n, a.minutes)); raise SystemExit
-    for b in (BRAINS if a.brain == "all" else [a.brain]):
+    for b in ([k for k in BRAINS if k != "b2_noshield"] if a.brain == "all" else [a.brain]):
         sim = run(er, brain=BRAINS[b](), seed=a.seed, n=a.n, minutes=a.minutes); sims.append(sim)
         out = root / "runs" / f"er_{b}_s{a.seed}"; out.mkdir(parents=True, exist_ok=True)
         (out / "events.jsonl").write_text("\n".join(json.dumps(e) for e in sim.ev))

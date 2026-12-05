@@ -110,8 +110,8 @@ function draw() {
   if (R) drawTraffic();
 }
 // ---------- traffic replay (window.ERRUNS from atmsim/ersim.py: one run per brain, same traffic) ----------
-const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner" };
-let R = RUNS && RUNS[Object.keys(RUNS).pop()];
+const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1) + safety shield" };
+let R = RUNS && (RUNS.B1 || RUNS[Object.keys(RUNS).pop()]);
 const PH = { C: "#15803d", R: null, D: "#c2410c", H: null };
 let T = 0, playing = false, last = 0, pick = null;
 function acAt(t) {
@@ -142,7 +142,7 @@ if (R) {
   T = R.frames[0][0]; sl.min = T; sl.max = R.frames[R.frames.length - 1][0];
   const ks = Object.keys(RUNS), num = v => typeof v === "number" ? +v.toFixed(2) : v;
   document.getElementById("met").textContent = ["".padEnd(19) + ks.map(k => k.padStart(9)).join("")].concat(
-    Object.keys(R.metrics).map(m => m.padEnd(19) + ks.map(k => String(num(RUNS[k].metrics[m])).padStart(9)).join(""))).join("\n");
+    [...new Set(ks.flatMap(k => Object.keys(RUNS[k].metrics)))].map(m => m.padEnd(19) + ks.map(k => String(num(RUNS[k].metrics[m] ?? "-")).padStart(9)).join(""))).join("\n");
   const fmt = t => `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   function ui() {
     sl.value = T; clk.textContent = fmt(T);
