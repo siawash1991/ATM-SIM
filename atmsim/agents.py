@@ -72,19 +72,60 @@ class Tower:
 
 class Approach:
     role = "APP"
+    def __init__(self): self.stretched, self.seq, self.cleared = {}, {}, {}
+
     @staticmethod
-    def blocked(f, alt, air, look_s=120, sep_nm=5.0):
-        """Would descending to alt bring f within sep_nm and 1000 ft of anyone in the next look_s (straight-line projection)?
-        ponytail: straight lines, no turn anticipation; a 4D probe like the en-route one when TRACON traffic grows."""
-        def at(g, t): h = math.radians(g["hdg"]); d = g["spd"] * KT * t; return g["x"] + math.sin(h) * d, g["y"] + math.cos(h) * d
+    def stretches(f, need_nm, rw):
+        """Candidate path stretches giving f about need_nm (then 1.5x) extra track miles, preferred first: a downwind is extended
+        (base turn moved out), a straight-in gets a dog-leg, away from the centreline first."""
+        nav, out = [tuple(q) for q in f["nav"]], []
+        for k in (1.0, 1.5):
+            e = min(need_nm * k, 15) * NM
+            if f["legs"] >= 3:                                        # [.., base, join, FAF]: move the base turn further out
+                b, n2 = nav[-3], list(nav); n2[-3] = (b[0] - rw.dir[0] * e / 2, b[1] - rw.dir[1] * e / 2)
+                out.append(dict(kind="downwind", nav=[list(q) for q in n2])); continue
+            p, q = (f["x"], f["y"]), nav[0]; L = math.dist(p, q)
+            if L < 3 * NM: continue
+            h = math.sqrt(((L + e) / 2) ** 2 - (L / 2) ** 2); nx, ny = (q[1] - p[1]) / L, -(q[0] - p[0]) / L
+            mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+            for d in sorted(((mx + j * h * nx, my + j * h * ny) for j in (1, -1)), key=lambda c: -abs(rw.along(c)[1])):
+                out.append(dict(kind="vector", hdg=round(math.degrees(math.atan2(d[0] - p[0], d[1] - p[1])) % 360), nav=[list(d)] + [list(v) for v in nav]))
+        L = lambda pts: sum(math.dist(a, b) for a, b in zip([(f["x"], f["y"])] + pts, pts))
+        return [c for c in out if 0 < L([tuple(q) for q in c["nav"]]) - L(nav) <= 20 * NM]   # = validator rule
+
+    @staticmethod
+    def pos(g, t, nav=None, alt=None):
+        """Where g is after t seconds: along its cleared route (or straight on, once on the localizer) at its current speed,
+        climbing/descending at 1800 fpm towards its assigned (or a proposed) altitude."""
+        nav = g["nav"] if nav is None else nav; a0, a1 = g["alt"], g["alt_assigned"] if alt is None else alt
+        z = a0 + max(-30 * t, min(30 * t, a1 - a0)); d = g["spd"] * KT * t; p = (g["x"], g["y"])
+        if not g["ils"]:
+            for q in nav:
+                L = math.dist(p, q)
+                if d <= L: return p[0] + (q[0] - p[0]) * d / L, p[1] + (q[1] - p[1]) * d / L, z
+                d -= L; p = q
+        h = math.radians(g["hdg"]); return p[0] + math.sin(h) * d, p[1] + math.cos(h) * d, z
+
+    def conflict(self, f, air, nav=None, alt=None, look_s=180, sep_nm=5.0):
+        """Route-following 3-minute probe: would f (with a proposed route or altitude) come within sep_nm and 1000 ft of anyone?
+        ponytail: constant speeds, instant turns; good enough at TRACON speeds, a proper 4D model if margins get tight."""
         for g in air:
-            lo, hi = min(g["alt"], g["alt_assigned"]), max(g["alt"], g["alt_assigned"])   # where g is now or is going
-            if g is f or hi <= alt - 1000 or lo >= f["alt"] + 1000: continue
-            if any(math.dist(at(f, t), at(g, t)) < sep_nm * NM for t in range(0, look_s + 1, 10)): return True
+            if g is f: continue
+            if alt is not None and math.dist((f["x"], f["y"]), (g["x"], g["y"])) < 3 * NM and alt - 1000 < g["alt"] < f["alt"]: return True   # = validator rule
+            for t in range(0, look_s + 1, 10):
+                a, b = self.pos(f, t, nav, alt), self.pos(g, t)
+                if math.dist(a[:2], b[:2]) < sep_nm * NM and abs(a[2] - b[2]) < 1000: return True
         return False
+
     def act(self, obs, w):
-        out, rw = [], w.runways[obs["rwy"]]
-        air = sorted((f for f in obs["flights"] if f["mode"] == "AIR"), key=lambda f: f["togo_nm"])
+        out, rw, t = [], w.runways[obs["rwy"]], obs["t"]
+        air = [f for f in obs["flights"] if f["mode"] == "AIR"]
+        for f in air:                                   # landing order is fixed at first contact (estimated landing time), so a
+            key = (f["cs"], "go_around" in f["flags"])  # stretch never swaps who follows whom; a go-around is sequenced again
+            if key not in self.seq: self.seq[key] = t + f["togo_nm"] / max(f["spd"], 140) * 3600 if f["togo_nm"] > 0 else t
+            f["alt_assigned"] = self.cleared.get(f["cs"], f["alt_assigned"])   # what I have cleared, even if not read back yet
+        sq = lambda f: self.seq[(f["cs"], "go_around" in f["flags"])]
+        air.sort(key=sq)
         for i, f in enumerate(air):
             if f["freq"] != "APP" or f["pending"]: continue
             cs, d, g2 = f["cs"], f["d_nm"], f["togo_nm"]                   # g2: track miles to the threshold along the cleared route
@@ -92,13 +133,21 @@ class Approach:
             want = 2000 if g2 <= 10 else 3000 if g2 <= 15 else 5000 if g2 <= 25 else 7000 if g2 <= 35 else 99999
             if f["legs"] >= 3 and not f["ils"]: want = max(want, 8000)     # downwind stays 1000 ft above straight-in traffic until the base turn
             if g2 > 0 and f["alt_assigned"] > want + 50 and want < 99999:
-                if not self.blocked(f, want, air): out.append(Instr("DESCEND", cs, "APP", {"alt": want})); continue
-            lead = next((g for g in reversed(air[:i]) if g["togo_nm"] > 0), None)   # nearest aircraft ahead on the arrival flow
+                if not self.conflict(f, air, alt=want):
+                    self.cleared[cs] = f["alt_assigned"] = want; out.append(Instr("DESCEND", cs, "APP", {"alt": want})); continue
+            lead = next((g for g in reversed(air[:i]) if g["togo_nm"] > 0), None)   # previous in the landing sequence
+            near = max((g for g in air if g is not f and 0 < g["togo_nm"] <= g2), key=lambda g: g["togo_nm"], default=None)   # physically ahead
+            gap = lambda g: (g2 - g["togo_nm"]) / ((wake_min(g["cat"], f["cat"]) + 1.0) * 1.3)
             base = 250 if g2 > 18 else 210 if g2 > 12 else 180; spd = base
-            if lead:                                    # FCFS; target gap = (wake minimum + 1 NM ROT buffer) x1.3 (leader slows on final)
-                ratio = (g2 - lead["togo_nm"]) / ((wake_min(lead["cat"], f["cat"]) + 1.0) * 1.3)
+            if near and (not lead or gap(near) < gap(lead)): lead = near          # space behind whichever is tighter
+            if lead:                                    # target gap = (wake minimum + 1 NM ROT buffer) x1.3 (leader slows on final)
+                ratio = gap(lead)
                 if ratio < 1.5: spd = max(140, min(base, round(lead["spd"], -1)))   # not faster than the leader until well clear
                 if ratio < 1: spd = max(140, round(spd * ratio, -1))
+            if lead and ratio < 0.8 and g2 > 18 and t - self.stretched.get(cs, -1e9) > 120:   # speed cannot open this gap: stretch the path
+                need = (wake_min(lead["cat"], f["cat"]) + 1.0) * 1.3 - (g2 - lead["togo_nm"]) + 1.0
+                st = next((c for c in self.stretches(f, need, rw) if not self.conflict(f, air, nav=[tuple(q) for q in c["nav"]])), None)
+                if st: self.stretched[cs] = t; out.append(Instr("STRETCH", cs, "APP", st)); continue
             if g2 > 7 and abs(spd - f["spd_ordered"]) >= 10:
                 out.append(Instr("SPEED", cs, "APP", {"kt": int(spd), "dir": "reduce" if spd < f["spd"] else "increase"})); continue
             if not f["ils"] and 0 < d <= 14 and ("go_around" not in f["flags"] or d >= 8) and abs(f["ct_nm"]) <= 6 and abs((f["hdg"] - rw.heading + 540) % 360 - 180) < 60:

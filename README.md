@@ -19,7 +19,7 @@ Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route 
 | E2 | Brain B0: scripted sector controllers (today's style) flying synthetic ZLA traffic, animated on the map | **Done** |
 | E3 | Brain B1: one planner over every flight (time-based slots, SUA-free direct routes, CCO/CDO, 4D conflict resolution); B0 vs B1 on the same traffic, brain switch on the web map | **Done** |
 | E4 | Brain B2/B3: one learned network over all flights (imitation of B1 + real ADS-B, then RL with a safety shield) | Planned |
-| E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** (TRACON merging still loses separation in some seeds, see below) |
+| E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** |
 
 ## Quickstart (Phase 0)
 
@@ -66,15 +66,25 @@ by 2 %, with no losses and miles-in-trail at hand-off on par with B0 (9 vs 8 mis
 entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight). Fuel
 is a fixed per-type table, so treat it as relative.
 
-**Center to gate (E5)**: every flight B1 hands off to the KSAN TRACON keeps its hand-off time, position, altitude and type
-and is flown on by the Phase 0 agents: Approach (TRACON), Tower, Ground, Ramp. Entering on the approach side it flies straight
-in to a join point 14 NM out; otherwise downwind (6 NM abeam, at or above 8,000 ft) and base. Approach now sequences by track
-miles to go, not distance on final, and does not clear a descent that would bring traffic within 5 NM and 1,000 ft in the next
-2 minutes (the validator also refuses descents into traffic within 5 NM). On the hosted seed all 13 arrivals land and park with
-no losses; click a KSAN arrival on the en-route map to follow it to its stand. Over seeds 0 to 4 (82 arrivals per brain)
-everyone lands and parks with 0 rejections, but the TRACON loses separation 3 times (B0 traffic) and 5 times (B1 traffic),
-plus 2 wake-spacing losses each, all where two Center streams merge with speed control only. The fix belongs in the brain:
-meter to the runway, not only to the corner post (TBFM-style), and give Approach vectors.
+**Center to gate (E5)**: every flight a Center brain hands off to the KSAN TRACON keeps its hand-off time, position,
+altitude and type and is flown on by the Phase 0 agents: Approach (TRACON), Tower, Ground, Ramp. Entering on the approach
+side it flies straight in to a join point 14 NM out; otherwise downwind (6 NM abeam, at or above 8,000 ft, 1,000 ft above
+straight-in traffic) and base. Approach fixes the landing order at first contact (estimated landing time, re-sequenced after
+a go-around), spaces each arrival behind whichever is tighter, the previous in sequence or the aircraft physically ahead,
+first by speed and then by path stretching (extend the downwind, or a dog-leg vector for straight-in traffic), and only
+clears a descent or a stretch that a 3-minute route-following probe shows clean (5 NM / 1,000 ft). The validator refuses
+descents into traffic inside the 3 NM radar minimum and stretches that change the FAF or add more than 20 NM.
+
+| Center → gate, KSAN, seeds 0 to 9 | B0 traffic | B1 traffic |
+|---|---|---|
+| Arrivals handed off / landed and parked | 147 / 147 | 147 / 147 |
+| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 0 / 0 / 0 | 0 / 0 / 0 |
+| Validator rejections | 0 | 0 |
+| Path stretches Approach needed | 65 | 42 |
+| Closest pair on final | 4.1 NM | 4.4 NM |
+
+Approach was tuned on seeds 0 to 4; seeds 5 to 9 were held out and are clean too. B1 traffic needs a third fewer stretches:
+the one brain already delivers a better-spaced flow. Click a KSAN arrival on the en-route map to follow it to its stand.
 
 Python 3.10+, standard library only. Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
@@ -106,8 +116,8 @@ advisory. E2: synthetic traffic, point mass, instant turns, no wind, TRACONs are
 quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from a fixed per-type table (OpenAP later),
 upstream facilities only hand off separated traffic. E3: B1 uses first-come-first-served slots (no optimiser yet), constant-speed
 4D probe with a 1 NM buffer, inside 150 NM of hand-off a tactical in-trail check spaces each arrival behind the
-flight really ahead of it, no winds in the timing model. E5: one fixed TRACON pattern per runway (no STARs), Approach has speed and
-altitude but no vectors, slots are per corner post rather than per runway.
+flight really ahead of it, no winds in the timing model. E5: one fixed TRACON pattern per runway (no STARs), Approach separates with
+speed, altitude and path stretches (no free vectors), slots are per corner post rather than per runway.
 
 ### Optional: 3D view in Gods Eye View
 

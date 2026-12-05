@@ -21,6 +21,7 @@ class CenterToGate(unittest.TestCase):
         self.assertEqual(len(self.fl), self.n_handoffs)
         self.assertEqual(self.m["parked"], self.n_handoffs)
         self.assertEqual(self.m.get("rejected", 0), 0)
+        self.assertEqual(self.m.get("separation_losses", 0), 0); self.assertEqual(self.m.get("wake_losses", 0), 0)
 
     def test_transition_matches_entry_side(self):
         rw = self.sim.rw

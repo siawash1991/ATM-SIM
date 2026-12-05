@@ -90,7 +90,7 @@ class Sim:
             togo = -s if f.ils or not f.nav else math.dist((f.x, f.y), f.nav[0]) + sum(math.dist(p, q) for p, q in zip(f.nav, f.nav[1:])) \
                 + math.dist(f.nav[-1], self.rw.thr)
             out.append(dict(cs=f.cs, call=f.call, cat=f.cat, vapp=f.vapp, mode=f.mode, freq=f.freq, x=f.x, y=f.y, alt=f.alt,
-                            spd=f.spd, hdg=f.hdg, d_nm=-s / NM, ct_nm=ct / NM, togo_nm=togo / NM, legs=len(f.nav), ils=f.ils, alt_assigned=f.tgt_alt,
+                            spd=f.spd, hdg=f.hdg, d_nm=-s / NM, ct_nm=ct / NM, togo_nm=togo / NM, legs=len(f.nav), nav=list(f.nav), ils=f.ils, alt_assigned=f.tgt_alt,
                             spd_ordered=f.ordered_spd, cleared_land=f.cleared_land, pending=self.pending[f.cs],
                             flags=set(f.flags), node=f.cur_node, stand=f.stand, t=dict(f.t)))
         return dict(t=self.t, flights=out, assign=dict(self.assign), feedback=list(self.feedback), rwy=self.rwy,
@@ -117,10 +117,14 @@ class Sim:
         if f.freq != ins.role: return "WRONG_FREQUENCY"
         t, p = ins.type, ins.p
         if t == "DESCEND" and not (1500 <= p["alt"] <= 15000 and p["alt"] % 100 == 0): return "ALT_OUT_OF_BOUNDS"
-        if t == "DESCEND" and any(g is not f and g.mode == "AIR" and math.dist((f.x, f.y), (g.x, g.y)) < 5 * NM and p["alt"] - 1000 < g.alt < f.alt
-                                  for g in self.fl.values()): return "ALT_THROUGH_TRAFFIC"   # never clear down into traffic close by
+        if t == "DESCEND" and any(g is not f and g.mode == "AIR" and math.dist((f.x, f.y), (g.x, g.y)) < 3 * NM and p["alt"] - 1000 < g.alt < f.alt
+                                  for g in self.fl.values()): return "ALT_THROUGH_TRAFFIC"   # never clear down into traffic inside the 3 NM radar minimum
         if t == "SPEED" and not (140 <= p["kt"] <= 250): return "SPEED_OUT_OF_BOUNDS"
         s, ct = self.rw.along((f.x, f.y)); d = -s
+        if t == "STRETCH":                                  # path stretch: same FAF, at most 20 NM extra, never once on the localizer
+            new = [tuple(q) for q in p["nav"]]
+            L = lambda pts: sum(math.dist(a, b) for a, b in zip([(f.x, f.y)] + pts, pts))
+            if f.ils or not f.nav or math.dist(new[-1], self.faf) > 1 or not 0 < L(new) - L(f.nav) <= 20 * NM: return "BAD_STRETCH"
         if t == "CLEARED_ILS" and not (p["rwy"] == self.rwy and 0 < d < 25 * NM): return "ILS_NOT_POSSIBLE"
         if t == "CLEARED_TO_LAND":
             if not f.ils or p["rwy"] != self.rwy or d > 12 * NM: return "NOT_ESTABLISHED"
@@ -171,6 +175,7 @@ class Sim:
             f.flags.add("go_around"); self.stats["go_arounds"] += 1; self.log("go_around", cs=f.cs)
             self._switch(f, "APP", ph.checkin("APP", f.call, ga=True))
         elif t == "PARK": f.flags.add("park")
+        elif t == "STRETCH": f.nav = [tuple(q) for q in p["nav"]]; self.stats["stretches"] += 1
         elif t == "TAXI": f.route, f.mode, f.stand = list(p["route"][1:]), "TAXI", p["stand"]
         elif t == "CONTACT":
             s, _ = self.rw.along((f.x, f.y))
