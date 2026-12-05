@@ -19,7 +19,7 @@ Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route 
 | E2 | Brain B0: scripted sector controllers (today's style) flying synthetic ZLA traffic, animated on the map | **Done** |
 | E3 | Brain B1: one planner over every flight (time-based slots, SUA-free direct routes, CCO/CDO, 4D conflict resolution); B0 vs B1 on the same traffic, brain switch on the web map | **Done** |
 | E4 | Brain B2/B3: one learned network over all flights (imitation of B1 + real ADS-B, then RL with a safety shield) | Planned |
-| E5 | Web: en-route + approach views, Center → TRACON handoff into the Phase 0 chain | Planned |
+| E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** (TRACON merging still loses separation in some seeds, see below) |
 
 ## Quickstart (Phase 0)
 
@@ -33,6 +33,7 @@ python3 fetch_enroute.py ZLA                   # E1: FAA en-route data for Los A
 python3 -m atmsim.enroute                      # airway vs direct vs SUA-free per city pair, writes web/enroute.js
 python3 -m atmsim.ersim --seed 0               # E2/E3: same 60 flights under B0 and B1, writes runs/er_b*_s0/*, web/enroute_run.js
 python3 -m atmsim.ersim --compare 12           # B0 vs B1 table below (12 seeds, ~3 min)
+python3 run.py --enroute runs/er_b1_s0         # E5: the KSAN arrivals of that Center run, flown on to the gate -> web/replay.js
 ```
 
 First E1 result (FL350, every SUA treated as active): KLAS→KSAN is 225 NM direct (crosses R-2501), 231 NM on the shortest
@@ -65,6 +66,16 @@ by 2 %, with no losses and miles-in-trail at hand-off on par with B0 (9 vs 8 mis
 entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight). Fuel
 is a fixed per-type table, so treat it as relative.
 
+**Center to gate (E5)**: every flight B1 hands off to the KSAN TRACON keeps its hand-off time, position, altitude and type
+and is flown on by the Phase 0 agents: Approach (TRACON), Tower, Ground, Ramp. Entering on the approach side it flies straight
+in to a join point 14 NM out; otherwise downwind (6 NM abeam, at or above 8,000 ft) and base. Approach now sequences by track
+miles to go, not distance on final, and does not clear a descent that would bring traffic within 5 NM and 1,000 ft in the next
+2 minutes (the validator also refuses descents into traffic within 5 NM). On the hosted seed all 13 arrivals land and park with
+no losses; click a KSAN arrival on the en-route map to follow it to its stand. Over seeds 0 to 4 (82 arrivals per brain)
+everyone lands and parks with 0 rejections, but the TRACON loses separation 3 times (B0 traffic) and 5 times (B1 traffic),
+plus 2 wake-spacing losses each, all where two Center streams merge with speed control only. The fix belongs in the brain:
+meter to the runway, not only to the corner post (TBFM-style), and give Approach vectors.
+
 Python 3.10+, standard library only. Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
 
@@ -78,7 +89,7 @@ atmsim/phraseology.py  instruction -> radio text, readbacks
 atmsim/enroute.py      en-route world (ARTCC, airway graph, SUA) + airway / free-route routing
 atmsim/ersim.py        en-route kernel (validator, truth monitor, metrics), B0 sector controllers, B1 one-brain planner, scenarios
 fetch_enroute.py       FAA open data + Natural Earth + OurAirports for one ARTCC
-run.py                 scenario runner -> runs/<name>/{events.jsonl, metrics.json, replay.json}
+run.py                 Phase 0 runner (synthetic arrivals, or --enroute: a Center run's hand-offs) -> runs/<name>/*
 web/                   static viewers: approach replay (index.html), en-route map (enroute.html)
 bridge_gev.py          optional: serve a run as aircraft.json for the Gods Eye View 3D globe
 docs/                  concept, research report (Persian)
@@ -95,7 +106,8 @@ advisory. E2: synthetic traffic, point mass, instant turns, no wind, TRACONs are
 quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from a fixed per-type table (OpenAP later),
 upstream facilities only hand off separated traffic. E3: B1 uses first-come-first-served slots (no optimiser yet), constant-speed
 4D probe with a 1 NM buffer, inside 150 NM of hand-off a tactical in-trail check spaces each arrival behind the
-flight really ahead of it, no winds in the timing model.
+flight really ahead of it, no winds in the timing model. E5: one fixed TRACON pattern per runway (no STARs), Approach has speed and
+altitude but no vectors, slots are per corner post rather than per runway.
 
 ### Optional: 3D view in Gods Eye View
 
@@ -106,7 +118,8 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 
 ### Hosted viewer
 
-`web/` is deployed as a static site on Vercel. Redeploy after `python3 run.py` with `cd web && vercel deploy --prod --yes`.
+`web/` is deployed as a static site on Vercel. The hosted pages are one chain: `python3 -m atmsim.ersim --seed 0`, then
+`python3 run.py --enroute runs/er_b1_s0`, then `cd web && vercel deploy --prod --yes`. Both files must come from the same seed.
 
 ## Contributing, citing, licence
 

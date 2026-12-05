@@ -72,21 +72,34 @@ class Tower:
 
 class Approach:
     role = "APP"
+    @staticmethod
+    def blocked(f, alt, air, look_s=120, sep_nm=5.0):
+        """Would descending to alt bring f within sep_nm and 1000 ft of anyone in the next look_s (straight-line projection)?
+        ponytail: straight lines, no turn anticipation; a 4D probe like the en-route one when TRACON traffic grows."""
+        def at(g, t): h = math.radians(g["hdg"]); d = g["spd"] * KT * t; return g["x"] + math.sin(h) * d, g["y"] + math.cos(h) * d
+        for g in air:
+            lo, hi = min(g["alt"], g["alt_assigned"]), max(g["alt"], g["alt_assigned"])   # where g is now or is going
+            if g is f or hi <= alt - 1000 or lo >= f["alt"] + 1000: continue
+            if any(math.dist(at(f, t), at(g, t)) < sep_nm * NM for t in range(0, look_s + 1, 10)): return True
+        return False
     def act(self, obs, w):
         out, rw = [], w.runways[obs["rwy"]]
-        air = sorted((f for f in obs["flights"] if f["mode"] == "AIR"), key=lambda f: f["d_nm"])
+        air = sorted((f for f in obs["flights"] if f["mode"] == "AIR"), key=lambda f: f["togo_nm"])
         for i, f in enumerate(air):
             if f["freq"] != "APP" or f["pending"]: continue
-            cs, d = f["cs"], f["d_nm"]
+            cs, d, g2 = f["cs"], f["d_nm"], f["togo_nm"]                   # g2: track miles to the threshold along the cleared route
             if "radar" not in f["flags"]: out.append(Instr("RADAR_CONTACT", cs, "APP", {"altimeter": obs["altimeter"]})); continue
-            want = 2000 if d <= 10 else 3000 if d <= 15 else 5000 if d <= 22 else 99999
-            if d > 0 and f["alt_assigned"] > want + 50 and want < 99999: out.append(Instr("DESCEND", cs, "APP", {"alt": want})); continue
-            lead = next((g for g in reversed(air[:i]) if g["d_nm"] > 0), None)       # nearest aircraft ahead on the arrival flow
-            base = 250 if d > 18 else 210 if d > 12 else 180; spd = base
+            want = 2000 if g2 <= 10 else 3000 if g2 <= 15 else 5000 if g2 <= 25 else 7000 if g2 <= 35 else 99999
+            if f["legs"] >= 3 and not f["ils"]: want = max(want, 8000)     # downwind stays 1000 ft above straight-in traffic until the base turn
+            if g2 > 0 and f["alt_assigned"] > want + 50 and want < 99999:
+                if not self.blocked(f, want, air): out.append(Instr("DESCEND", cs, "APP", {"alt": want})); continue
+            lead = next((g for g in reversed(air[:i]) if g["togo_nm"] > 0), None)   # nearest aircraft ahead on the arrival flow
+            base = 250 if g2 > 18 else 210 if g2 > 12 else 180; spd = base
             if lead:                                    # FCFS; target gap = (wake minimum + 1 NM ROT buffer) x1.3 (leader slows on final)
-                ratio = (d - lead["d_nm"]) / ((wake_min(lead["cat"], f["cat"]) + 1.0) * 1.3)
-                if ratio < 1: spd = max(140, round(min(base, lead["spd"]) * ratio, -1))
-            if d > 9 and abs(spd - f["spd_ordered"]) >= 20:
+                ratio = (g2 - lead["togo_nm"]) / ((wake_min(lead["cat"], f["cat"]) + 1.0) * 1.3)
+                if ratio < 1.5: spd = max(140, min(base, round(lead["spd"], -1)))   # not faster than the leader until well clear
+                if ratio < 1: spd = max(140, round(spd * ratio, -1))
+            if g2 > 7 and abs(spd - f["spd_ordered"]) >= 10:
                 out.append(Instr("SPEED", cs, "APP", {"kt": int(spd), "dir": "reduce" if spd < f["spd"] else "increase"})); continue
             if not f["ils"] and 0 < d <= 14 and ("go_around" not in f["flags"] or d >= 8) and abs(f["ct_nm"]) <= 6 and abs((f["hdg"] - rw.heading + 540) % 360 - 180) < 60:
                 out.append(Instr("CLEARED_ILS", cs, "APP", {"rwy": obs["rwy"]})); continue

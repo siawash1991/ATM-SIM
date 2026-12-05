@@ -42,6 +42,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
         <span id="clk" class="note"></span></div>
       <div class="ctl"><input id="sl" type="range" min="0" step="20" value="0"></div>
       <div class="note"><span class="C">climb</span> · <span class="R">level</span> · <span class="D">descent</span> · <span class="H">holding</span> · click an aircraft for its route</div>
+      <div id="follow" class="note"></div>
       <h2>Controller instructions</h2><div id="feed"></div>
       <h2>Run metrics (same seed, every brain)</h2><div id="met"></div>
     </div>
@@ -147,7 +148,7 @@ if (R) {
     sl.value = T; clk.textContent = fmt(T);
     const evs = R.events.filter(e => e.t <= T && e.t > T - 600 && e.type !== "spawn").slice(-14).reverse();
     feed.innerHTML = evs.map(e => `<div class="${e.type === "separation_loss" ? "H" : ""}">${fmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
-      e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft` : e.type === "exit_center" ? `${e.cs} leaves ZLA` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
+      e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="index.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ZLA` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
   }
   pb.onclick = () => { playing = !playing; pb.textContent = playing ? "Pause" : "Play"; last = performance.now(); if (playing) requestAnimationFrame(tick); };
   sl.oninput = () => { T = +sl.value; ui(); draw(); };
@@ -161,6 +162,8 @@ if (R) {
     const r = W(); let best = null, bd = 12;
     for (const [cs, x, y] of acAt(T)) { const q = P([x, y]), d = Math.hypot(q[0] - (e.clientX - r.left), q[1] - (e.clientY - r.top)); if (d < bd) { bd = d; best = cs; } }
     pick = best; draw();
+    const h = pick && R.brain === "B1" && R.events.find(e => e.type === "handoff_tracon" && e.cs === pick && e.dest === "KSAN");   // the KSAN chain is fed by the B1 run
+    document.getElementById("follow").innerHTML = h ? `${pick} lands at KSAN: <a href="index.html#t=${h.t}&cs=${pick}">follow it through approach, tower, ground and ramp →</a>` : "";
   });
   ui();
 }

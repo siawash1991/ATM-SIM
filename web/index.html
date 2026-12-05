@@ -35,7 +35,7 @@ button,select{font:inherit;padding:4px 12px;border-radius:6px;border:1px solid v
   <input id="sl" type="range" min="0" value="0" step="1"><span id="clk" class="sub"></span>
 </div>
 <main>
-  <div class="card"><h2>Radar (extended centreline, 30 NM)</h2><canvas id="radar"></canvas></div>
+  <div class="card"><h2 id="rtitle">Radar (extended centreline, 30 NM)</h2><canvas id="radar"></canvas></div>
   <div class="card"><h2>Airport ground</h2><canvas id="ground"></canvas></div>
   <div class="card"><h2>Radio transcript</h2><div id="tx"></div></div>
   <div class="card"><h2>Run metrics</h2><div id="met"></div></div>
@@ -44,10 +44,11 @@ button,select{font:inherit;padding:4px 12px;border-radius:6px;border:1px solid v
 <script>
 const R = window.REPLAY, NM = 1852, $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-$("ttl").textContent = `ATM-SIM · ${R.airport} · runway ${R.runway}`; $("sub").textContent = R.metar + "  (synthetic arrivals; real airport layout + METAR)";
+$("ttl").textContent = `ATM-SIM · ${R.airport} · runway ${R.runway}`; $("sub").textContent = R.metar + `  (${R.source || "synthetic arrivals"}; real airport layout + METAR)`;
+const CHAIN = R.t0 != null, HQ = new URLSearchParams(location.hash.slice(1)), PICK = HQ.get("cs");   // #t=<Center clock s>&cs=<callsign>
 $("met").textContent = JSON.stringify(R.metrics, null, 1).replace(/[{}",]/g, "");
 const F = R.frames, last = F.length - 1; $("sl").max = last * 2;
-let T = 0, playing = false, lastTs = 0;
+let T = CHAIN && HQ.get("t") ? Math.max(0, Math.min(F[last][0], +HQ.get("t") - R.t0)) : 0, playing = false, lastTs = 0;
 
 // ---- geometry helpers
 const rw = R.runways[0], dx = rw[2] - rw[0], dy = rw[3] - rw[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
@@ -77,7 +78,7 @@ function plane(g, v, f, size) {
 }
 
 function drawRadar() {
-  const c = $("radar"), g = setup(c), v = view(c, rw[0] - ux * 14 * NM, rw[1] - uy * 14 * NM, 32 * NM);
+  const c = $("radar"), g = setup(c), v = CHAIN ? view(c, rw[0], rw[1], 66 * NM) : view(c, rw[0] - ux * 14 * NM, rw[1] - uy * 14 * NM, 32 * NM);   // chain: whole TRACON (30 NM ring)
   g.clearRect(0, 0, v.w, v.h); g.strokeStyle = css("--ring"); g.fillStyle = css("--muted"); g.font = "11px system-ui"; g.lineWidth = 1;
   for (const r of [10, 20, 30]) { g.beginPath(); g.arc(v.X(rw[0]), v.Y(rw[1]), r * NM * v.s, 0, 7); g.stroke(); g.fillText(r + " NM", v.X(rw[0]) + 4, v.Y(rw[1]) - r * NM * v.s - 3); }
   g.setLineDash([6, 6]); g.beginPath(); g.moveTo(v.X(rw[0]), v.Y(rw[1])); g.lineTo(v.X(rw[0] - ux * 30 * NM), v.Y(rw[1] - uy * 30 * NM)); g.stroke(); g.setLineDash([]);
@@ -86,7 +87,8 @@ function drawRadar() {
   for (const f of state(T)) {
     if (f.mode !== "AIR" && f.mode !== "LANDING") continue;
     g.strokeStyle = modeCol(f.mode); g.globalAlpha = .4; g.lineWidth = 1.5; g.beginPath(); trail(f.cs, T, 25).forEach((p, i) => i ? g.lineTo(v.X(p[0]), v.Y(p[1])) : g.moveTo(v.X(p[0]), v.Y(p[1]))); g.stroke(); g.globalAlpha = 1;
-    plane(g, v, f, 6); g.fillStyle = css("--ink"); g.fillText(`${f.cs}  ${Math.round(f.alt / 100)}  ${Math.round(f.spd)}`, v.X(f.x) + 9, v.Y(f.y) - 7);
+    plane(g, v, f, 6); g.fillStyle = css("--ink"); g.font = (f.cs === PICK ? "bold " : "") + "11px system-ui";
+    g.fillText(`${f.cs}  ${Math.round(f.alt / 100)}  ${Math.round(f.spd)}`, v.X(f.x) + 9, v.Y(f.y) - 7);
   }
 }
 function drawGround() {
@@ -102,7 +104,8 @@ function drawGround() {
 const items = [...R.radio.map(r => ({t: r.t0, h: `<div class="${r.ch}"><span class="t">${fmt(r.t0)}</span> [${r.ch}${r.freq ? " " + r.freq : ""}] ${r.who === r.ch ? "" : r.who + ": "}${esc(r.text)}</div>`})),
   ...R.events.filter(e => e.type !== "spawn").map(e => ({t: e.t, h: `<div class="${/rejected|loss|go_around|mismatch/.test(e.type) ? "bad" : "ev"}"><span class="t">${fmt(e.t)}</span> ⟶ ${e.type}${e.cs ? " " + e.cs : ""}${e.reason ? " (" + e.reason + ")" : ""}</div>`}))].sort((a, b) => a.t - b.t);
 function esc(s) { return s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c])); }
-function fmt(t) { return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0"); }
+function fmt(t) { if (CHAIN) t += R.t0;                  // chain: show the Center clock, so times match the en-route map
+  return (CHAIN ? String(Math.floor(t / 3600)).padStart(2, "0") + ":" : "") + String(Math.floor(t / 60) % (CHAIN ? 60 : 1e9)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0"); }
 let shown = -1;
 function drawTx() { const n = items.filter(i => i.t <= T).length; if (n === shown) return; shown = n; const tx = $("tx"); tx.innerHTML = items.slice(0, n).map(i => i.h).join(""); tx.scrollTop = tx.scrollHeight; }
 
@@ -110,6 +113,7 @@ function draw() { $("sl").value = T; $("clk").textContent = fmt(T) + " / " + fmt
 function tick(ts) { if (playing) { T = Math.min(F[last][0], T + (ts - lastTs) / 1000 * +$("spd").value); if (T >= F[last][0]) { playing = false; $("play").textContent = "Play"; } draw(); } lastTs = ts; requestAnimationFrame(tick); }
 $("play").onclick = () => { if (T >= F[last][0]) T = 0; playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
 $("sl").oninput = e => { T = +e.target.value; draw(); };
+if (CHAIN) $("rtitle").textContent = "Radar · KSAN TRACON from the Center hand-off (30 NM ring)";
 addEventListener("resize", draw); draw(); requestAnimationFrame(tick);
 </script>
 <p style="text-align:right;margin:6px 10px;font:11px sans-serif;opacity:.6">Simulated traffic &middot; map &copy; <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> (ODbL) &middot; runways/frequencies: OurAirports &middot; METAR: aviationweather.gov</p>

@@ -182,8 +182,9 @@ class ErSim:
                 gap = (self.t - prev) * 250 / 3600; self.stats["min_mit_nm"] = round(min(self.stats["min_mit_nm"], gap), 1)
                 if gap < B0.MIT_NM - 0.5: self.stats["mit_violations"] += 1
             self.last_handoff[f.stream] = self.t
-        self.log("handoff_tracon" if f.arr else "exit_center", cs=f.cs, alt=round(f.alt), gs=round(f.gs), dest=f.dest,
-                 ok=bool(not f.arr or f.alt <= HANDOFF_ALT + 500))
+        a = self.er.airports[f.dest]["xy"] if f.arr else (f.x, f.y)
+        self.log("handoff_tracon" if f.arr else "exit_center", cs=f.cs, alt=round(f.alt), gs=round(f.gs), dest=f.dest, actype=f.actype,
+                 rel_nm=[round(f.x - a[0], 2), round(f.y - a[1], 2)], hdg=round(f.hdg), ok=bool(not f.arr or f.alt <= HANDOFF_ALT + 500))
 
     def _monitor(self):
         act = [f for f in self.fl.values() if not f.done]

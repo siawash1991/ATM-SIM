@@ -59,11 +59,23 @@ class Sim:
 
     def spawn(self, at, spec): self._at(at, lambda: self._spawn(spec))
 
+    def transition(self, x, y):
+        """TRACON route from an entry point to the FAF: straight in from the approach side, else downwind + base on the entry
+        side. ponytail: one fixed pattern (downwind 6 NM abeam, base turn 18 NM out, join 14 NM out); STARs from CIFP later."""
+        rw = self.rw; s, ct = rw.along((x, y)); side = 1 if ct >= 0 else -1; lf = (-rw.dir[1] * side, rw.dir[0] * side)
+        off = lambda d, o: (rw.point(-d * NM)[0] + lf[0] * o * NM, rw.point(-d * NM)[1] + lf[1] * o * NM)
+        join = rw.point(-14 * NM)
+        if s < -20 * NM: return [join, self.faf]
+        return ([off(0, 6)] if s > 0 else []) + [off(18, 6), join, self.faf]
+
     def _spawn(self, s):
-        left = (-self.rw.dir[1], self.rw.dir[0]); px, py = self.rw.point(-s["dist_nm"] * NM)
-        x, y = px + left[0] * s["offset_nm"] * NM, py + left[1] * s["offset_nm"] * NM
+        left = (-self.rw.dir[1], self.rw.dir[0])
+        if "xy_nm" in s: x, y = s["xy_nm"][0] * NM, s["xy_nm"][1] * NM; nav = self.transition(x, y)   # handed off by the Center
+        else:
+            px, py = self.rw.point(-s["dist_nm"] * NM); nav = [self.faf]
+            x, y = px + left[0] * s["offset_nm"] * NM, py + left[1] * s["offset_nm"] * NM
         f = Flight(s["cs"], s["call"], s["actype"], s["cat"], s["vapp"], x, y, s["alt"], s["spd"],
-                   vec_to_hdg(self.faf[0] - x, self.faf[1] - y), nav=[self.faf],
+                   vec_to_hdg(nav[0][0] - x, nav[0][1] - y), nav=nav,
                    tgt_alt=s["alt"], tgt_spd=s["spd"], ordered_spd=s["spd"])
         f.t["spawn"] = self.t; self.fl[f.cs] = f
         self.log("spawn", cs=f.cs, actype=f.actype, cat=f.cat)
@@ -75,8 +87,10 @@ class Sim:
         out = []
         for f in self.fl.values():
             s, ct = self.rw.along((f.x, f.y))
+            togo = -s if f.ils or not f.nav else math.dist((f.x, f.y), f.nav[0]) + sum(math.dist(p, q) for p, q in zip(f.nav, f.nav[1:])) \
+                + math.dist(f.nav[-1], self.rw.thr)
             out.append(dict(cs=f.cs, call=f.call, cat=f.cat, vapp=f.vapp, mode=f.mode, freq=f.freq, x=f.x, y=f.y, alt=f.alt,
-                            spd=f.spd, hdg=f.hdg, d_nm=-s / NM, ct_nm=ct / NM, ils=f.ils, alt_assigned=f.tgt_alt,
+                            spd=f.spd, hdg=f.hdg, d_nm=-s / NM, ct_nm=ct / NM, togo_nm=togo / NM, legs=len(f.nav), ils=f.ils, alt_assigned=f.tgt_alt,
                             spd_ordered=f.ordered_spd, cleared_land=f.cleared_land, pending=self.pending[f.cs],
                             flags=set(f.flags), node=f.cur_node, stand=f.stand, t=dict(f.t)))
         return dict(t=self.t, flights=out, assign=dict(self.assign), feedback=list(self.feedback), rwy=self.rwy,
@@ -103,6 +117,8 @@ class Sim:
         if f.freq != ins.role: return "WRONG_FREQUENCY"
         t, p = ins.type, ins.p
         if t == "DESCEND" and not (1500 <= p["alt"] <= 15000 and p["alt"] % 100 == 0): return "ALT_OUT_OF_BOUNDS"
+        if t == "DESCEND" and any(g is not f and g.mode == "AIR" and math.dist((f.x, f.y), (g.x, g.y)) < 5 * NM and p["alt"] - 1000 < g.alt < f.alt
+                                  for g in self.fl.values()): return "ALT_THROUGH_TRAFFIC"   # never clear down into traffic close by
         if t == "SPEED" and not (140 <= p["kt"] <= 250): return "SPEED_OUT_OF_BOUNDS"
         s, ct = self.rw.along((f.x, f.y)); d = -s
         if t == "CLEARED_ILS" and not (p["rwy"] == self.rwy and 0 < d < 25 * NM): return "ILS_NOT_POSSIBLE"
