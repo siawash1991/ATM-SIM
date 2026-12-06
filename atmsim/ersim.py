@@ -132,8 +132,8 @@ class ErSim:
             if self.er.sua_hits(path, min(f.alt, f.cleared), max(f.alt, f.cleared, f.rfl)): return "ROUTE_INTO_SUA"
         if i.type == "VECTOR":
             h = math.radians(i.p["hdg"]); d = f.gs * i.p["dur"] / 3600
-            leg = [(f.x, f.y), (f.x + d * math.sin(h), f.y + d * math.cos(h))]
-            if self.er.sua_hits(leg, f.alt): return "VECTOR_INTO_SUA"
+            leg = [(f.x, f.y), (f.x + d * math.sin(h), f.y + d * math.cos(h)), f.path[f.wp]]   # vector, then direct back to the route
+            if self.er.sua_hits(leg, min(f.alt, f.cleared), max(f.alt, f.cleared)): return "VECTOR_INTO_SUA"
         return None
 
     def issue(self, i, text=""):
@@ -262,7 +262,7 @@ class B0:
         c = f.cleared if cleared is None else cleared
         alt = climb_alt(f.alt, c, t) if c > f.alt + 1 else max(c, f.alt - ROD * t / 60) if c < f.alt - 1 else f.alt
         if f.hold: return f.hold[0], f.hold[1], alt
-        gs = f.gs if spd is None else min(f.gs, spd) if spd < f.gs else spd
+        gs = f.gs if spd is None else min(f.gs, spd) if spd < f.gs else max(f.gs, min(spd, gs_at(f.alt, f.cruise)))   # can't outrun its level's speed
         d = gs * t / 3600
         if hdg is not None or f.vector:                              # straight on the vector, then direct back to the route
             h = math.radians(hdg if hdg is not None else f.vector[0])
@@ -280,11 +280,13 @@ class B0:
 
     def conflict(self, f, g, cleared=None, hdg=None, spd=None, g_opt=None):
         if math.dist((f.x, f.y), (g.x, g.y)) > (f.gs + g.gs) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
-        sep = SEP_NM + self.BUF_NM + (HOLD_R if f.hold or g.hold else 0)
+        sep = SEP_NM + (HOLD_R if f.hold or g.hold else 0)
         for t in range(0, self.LOOK_S + 1, 10):
             a, b = self.pos(f, t, cleared, hdg, spd), self.pos(g, t, **(g_opt or {}))
             if a is None or b is None: return None
-            if math.dist(a[:2], b[:2]) < sep and abs(a[2] - b[2]) < SEP_FT - 1: return t
+            # the buffer covers prediction error, so none at t=0 (positions are known): a pair already inside the buffer but
+            # separated can still be given a fix, instead of every option failing at t=0
+            if math.dist(a[:2], b[:2]) < sep + (self.BUF_NM if t else 0.0) and abs(a[2] - b[2]) < SEP_FT - 1: return t
         return None
 
     def clean(self, sim, f, cleared=None, hdg=None, spd=None):
@@ -721,11 +723,14 @@ def export_web(sims, out):
 if __name__ == "__main__":
     import argparse, pathlib
     ap = argparse.ArgumentParser(); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--n", type=int, default=60)
-    ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "b2", "b2_noshield", "all"])
+    ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "b2", "b2_noshield", "b3", "all"])
     ap.add_argument("--compare", type=int, metavar="SEEDS", help="print the B0 vs B1 table over seeds 0..SEEDS-1 and exit")
     a = ap.parse_args()
     from .b2 import B2, B2NoShield, WEIGHTS                          # learned brain, if trained (python -m atmsim.b2_train)
-    if WEIGHTS.exists(): BRAINS.update(b2=B2, b2_noshield=B2NoShield)
+    from .b3 import B3, WEIGHTS3                                    # RL fine-tune of B2 (python -m atmsim.b3_train)
+    if WEIGHTS.exists(): BRAINS.update(b2=B2)
+    if WEIGHTS3.exists(): BRAINS.update(b3=B3)
+    if WEIGHTS.exists(): BRAINS.update(b2_noshield=B2NoShield)        # ablation: table only, not on the web map
     root = pathlib.Path(__file__).resolve().parent.parent; er, sims = EnRoute("ZLA"), []
     if a.compare:
         print(compare_table(er, a.compare, a.n, a.minutes)); raise SystemExit

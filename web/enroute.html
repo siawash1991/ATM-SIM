@@ -62,6 +62,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
     routes could recover. All SUA is treated as active, airways as two-way, and SIDs/STARs are ignored; see
     <a href="https://github.com/siawash1991/ATM-SIM/blob/main/docs/concept.md">concept</a>.</p>
     <p class="note">Data: FAA ADDS (US Government, not for navigation), Natural Earth, OurAirports. Research prototype, not for operational use.</p>
+    <p class="note">ATM-SIM by <b>Siavash Dehnavi</b> &middot; <a href="https://github.com/siawash1991/ATM-SIM">source on GitHub</a> (Apache-2.0).</p>
   </aside>
 </div>
 <script src="enroute.js"></script>
@@ -110,7 +111,7 @@ function draw() {
   if (R) drawTraffic();
 }
 // ---------- traffic replay (window.ERRUNS from atmsim/ersim.py: one run per brain, same traffic) ----------
-const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1) + safety shield" };
+const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1, DAgger) + safety shield", B3: "B2 fine-tuned by reinforcement learning + safety shield" };
 let R = RUNS && (RUNS.B1 || RUNS[Object.keys(RUNS).pop()]);
 const PH = { C: "#15803d", R: null, D: "#c2410c", H: null };
 let T = 0, playing = false, last = 0, pick = null;

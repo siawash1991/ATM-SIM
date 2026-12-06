@@ -3,8 +3,11 @@ message: "If you use ATM-SIM in research, please cite it as below."
 title: "ATM-SIM: an open air-traffic-management simulator and benchmark from real data"
 type: software
 license: Apache-2.0
+version: "0.1.0"
+date-released: "2026-12-06"
 authors:
-  - name: "ATM-SIM contributors"   # replace with: given-names / family-names of the maintainer
+  - given-names: "Siavash"
+    family-names: "Dehnavi"
 repository-code: "https://github.com/siawash1991/ATM-SIM"
 url: "https://atm-sim-sigma.vercel.app"
 keywords:

@@ -8,7 +8,9 @@ still predicted afterwards is resolved by B1's resolver. The kernel's validator 
 
 Training (`python -m atmsim.b2_train`, needs torch + numpy) records B1 on seeds 100+ and fits the net; inference here is plain
 Python on the exported JSON weights, so the simulator core stays standard-library only.
-ponytail: behaviour cloning only (no DAgger / RL yet): states B1 never visits are out of distribution; the shield catches the safety part."""
+Imitation is behaviour cloning plus DAgger rounds (Dagger below: the net flies, B1 labels the states it reaches); B3 (b3.py) then
+fine-tunes these weights by RL. ponytail: separation is not learned well by imitation (more losses without the shield after DAgger),
+so the shield stays mandatory; a learned resolver would need its own reward, not more labels."""
 import json, math
 from pathlib import Path
 from .sim import Instr
@@ -160,6 +162,7 @@ class B2(B1):
     def __init__(self, shield=True, net=None):
         super().__init__(); self.shield, self.net = shield, net or Net()
         self.b2 = dict(net_actions=0, vetoed=0, shield_fixes=0)
+        self.fixes, self.vetoes = {}, {}                              # per callsign (B3's credit assignment reads these)
 
     def ok(self, sim, f, **opt): return not self.shield or self.clean(sim, f, **opt)
 
@@ -170,12 +173,12 @@ class B2(B1):
         for f in act: self.update_want(sim, f)
         moved = set()
         for f in act:
-            own, nb = obs[f.cs]; lg = self.net.logits(own, nb)
-            c = CLASSES[max(range(len(lg)), key=lg.__getitem__)]
-            if c == "NONE" or f.cs in self.busy: continue
+            if f.cs in self.busy: continue
+            c = self.choose(f, *obs[f.cs])
+            if c == "NONE": continue
             n0 = sim.stats["instructions"]
             if self.do(sim, f, c, tick): self.busy.add(f.cs); moved.add(f.cs); self.b2["net_actions"] += sim.stats["instructions"] - n0
-            else: self.b2["vetoed"] += 1
+            else: self.b2["vetoed"] += 1; self.vetoes[f.cs] = self.vetoes.get(f.cs, 0) + 1
         if tick:                                                       # bookkeeping B1 does in replan: keep the slot table honest
             for f in act:
                 if f.arr and f.cs in self.sta and not f.hold:
@@ -187,8 +190,13 @@ class B2(B1):
             n0 = sim.stats["instructions"]
             for i, f in enumerate(act):
                 for g in act[i + 1:]:
-                    if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None: self.resolve(sim, f, g)
+                    if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None:
+                        n1 = sim.stats["instructions"]; self.resolve(sim, f, g); d = sim.stats["instructions"] - n1
+                        for cs in (f.cs, g.cs): self.fixes[cs] = self.fixes.get(cs, 0) + d
             self.b2["shield_fixes"] += sim.stats["instructions"] - n0
+
+    def choose(self, f, own, nb):
+        lg = self.net.logits(own, nb); return CLASSES[max(range(len(lg)), key=lg.__getitem__)]
 
     def do(self, sim, f, c, tick):
         """Execute class c for flight f; return True if something was said."""
@@ -242,3 +250,20 @@ class B2(B1):
 class B2NoShield(B2):
     """Ablation: the net alone (validator still on, no probe veto, no resolver fallback)."""
     def __init__(self): super().__init__(shield=False)
+
+
+class Dagger(B2):
+    """DAgger sampler: the learner (B2, current weights) flies; every probe cycle B1 is asked, on a throw-away copy of the
+    world and of the planner state, what it would say there. Labels come from B1, states from the learner."""
+    def __init__(self, keep_none=0.05, seed=0, shield=True):
+        super().__init__(shield=shield); self.samples, self.keep_none = [], keep_none
+        import random; self.rng = random.Random(seed)
+
+    def act(self, sim):
+        if sim.t < self.next_probe: return
+        import copy
+        memo = {id(sim.er): sim.er, id(sim.sua_box): sim.sua_box, id(self.net): self.net, id(sim.ev): [], id(sim.frames): []}
+        s2 = copy.deepcopy(sim, memo); e = s2.brain                 # the brain copy keeps the learner's slots, locks, stretches
+        e.__class__ = Recorder; e.samples, e.keep_none, e.rng = self.samples, self.keep_none, self.rng
+        Recorder.act(e, s2)                                          # B1's answer in this state, appended to self.samples
+        super().act(sim)

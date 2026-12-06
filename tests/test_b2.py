@@ -27,4 +27,17 @@ class B2Learned(unittest.TestCase):
     def test_recording_does_not_change_b1(self):
         self.assertEqual(self.go(self.er, self.Recorder(), seed=6, n=60).summary(), self.go(self.er, self.B1(), seed=6, n=60).summary())
 
+W3 = W.with_name("b3_weights.json")
+
+@unittest.skipUnless(DATA.exists() and W3.exists(), "fetch ZLA and train B3 first")
+class B3RL(unittest.TestCase):
+    """E4: the RL fine-tune keeps the shield's guarantee on an unseen seed."""
+    def test_safe_and_complete(self):
+        from atmsim.enroute import EnRoute
+        from atmsim.ersim import run
+        from atmsim.b3 import B3
+        br = B3(); m = run(EnRoute("ZLA"), br, seed=6, n=60).summary()
+        self.assertEqual(m["completed"], m["flights"]); self.assertEqual(m["losses"], 0); self.assertEqual(m["sua_infringements"], 0)
+        self.assertGreater(br.b2["net_actions"], 3 * br.b2["shield_fixes"])
+
 if __name__ == "__main__": unittest.main()

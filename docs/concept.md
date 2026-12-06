@@ -91,10 +91,18 @@ first-contact plan (route + slot) and the end of a hold stay algorithmic; every 
 classes per flight and a deterministic primitive supplies the number. Input per flight: 35 own features (state, intent,
 slot error, B1 probe outputs) and its 8 nearest neighbours (15 features each, in the own heading frame) through one
 attention head; about 10 k parameters, trained with PyTorch, exported as JSON and run in plain Python (no torch at run time).
-Safety shield: the probe vetoes unsafe net actions and B1's resolver handles whatever conflict is left. Result on unseen seeds
-0 to 11: 0 losses with the shield (the net gives 97 % of the instructions), 18 losses without it; slightly better track and
-fuel than B1, more miles-in-trail misses (13 vs 10). Next: DAgger (query B1 on states B2 visits), then B3 (RL fine-tune behind
-the same shield, reward = delay + fuel + level flight + MIT, hard penalty on shield interventions).
+Safety shield: the probe vetoes unsafe net actions and B1's resolver handles whatever conflict is left. Two DAgger rounds
+(B1 labels the states the net reaches) raise held-out recall from 78 % to 83 % and altitude compliance at hand-off, but do
+not teach separation (more losses without the shield).
+
+**B3 as built (E4, `atmsim/b3.py`, `atmsim/b3_train.py`).** PPO fine-tune of B2's weights behind the same shield. Shared
+policy, one agent per flight; per-flight cost = fuel + priced penalties (miles-in-trail miss, arrival too high, loss,
+shield intervention, vetoed action, instruction); advantage = the same flight's cost in 3 other sampled rollouts of the same
+seed minus its own (leave-one-out, no value network); KL penalty to B2; checkpoint chosen on validation seeds. On seeds 0 to
+11: 0 losses, the least fuel and track miles of all brains, no holding, miles-in-trail misses between B1 and B2. Lessons:
+an under-priced constraint gets traded away (first run), and an optimiser probes the shield for holes (second run found
+three, all fixed in shared code). Next: extend the reward past the Center boundary (TRACON stretches), a per-step value
+function, and real ADS-B traffic (Phase 1).
 
 Training data and loop:
 
