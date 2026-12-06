@@ -1,5 +1,7 @@
 # ATM-SIM
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24906562.svg)](https://doi.org/10.5281/zenodo.24906562)
+
 **An open, reproducible air-traffic-management simulator and benchmark, built from real data.**
 AI agents control traffic from the en-route Center to the gate. The long-term question it measures: can a single planner
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
@@ -200,7 +202,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991))
-- How to cite: [CITATION.cff](CITATION.cff)
+- How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.1.0 is 10.5281/zenodo.24906563)
 - Code and docs: **Apache License 2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)).
 - Data is **not** in this repository; it is downloaded by scripts and keeps its own licence (OpenStreetMap is ODbL). Generated
   runs that contain OSM-derived geometry must carry OSM attribution. See [DATA.md](DATA.md).
