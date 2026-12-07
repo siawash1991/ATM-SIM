@@ -2,6 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24906562.svg)](https://doi.org/10.5281/zenodo.24906562)
 
+[![B3, the learned controller, flying synthetic traffic through Los Angeles Center](docs/media/atm-sim-b3.gif)](https://atm-sim-sigma.vercel.app/enroute.html)
+
 **An open, reproducible air-traffic-management simulator and benchmark, built from real data.**
 AI agents control traffic from the en-route Center to the gate. The long-term question it measures: can a single planner
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and

@@ -10,3 +10,4 @@ web/replay.js
 web/enroute.js
 web/enroute_run.js
 .venv/
+promo/
