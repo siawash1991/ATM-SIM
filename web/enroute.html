@@ -25,7 +25,8 @@ label{display:block;font-size:13px}
 .ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.ctl input[type=range]{flex:1;min-width:120px}
 button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 #feed{font:11.5px/1.5 ui-monospace,Menlo,monospace;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
-#met{font:11.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre;color:var(--muted)}
+#met{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--muted);border-collapse:collapse;width:100%}
+#met caption{text-align:left;font-size:11px;margin-bottom:2px}#met th,#met td{padding:0 2px;text-align:right;font-variant-numeric:tabular-nums}#met th[scope=row]{text-align:left;font-weight:normal}#met thead th{color:var(--ink)}
 .C{color:#15803d}.R{color:var(--own)}.D{color:#c2410c}.H{color:var(--sua)}
 @media (max-width:820px){.wrap{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{border-left:0;border-top:1px solid var(--line)}}
 </style>
@@ -44,7 +45,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
       <div class="note"><span class="C">climb</span> · <span class="R">level</span> · <span class="D">descent</span> · <span class="H">holding</span> · click an aircraft for its route</div>
       <div id="follow" class="note"></div>
       <h2>Controller instructions</h2><div id="feed"></div>
-      <h2>Run metrics (same seed, every brain)</h2><div id="met"></div>
+      <h2 id="meth">Run metrics (same seed, every brain)</h2><table id="met" aria-labelledby="meth"></table>
     </div>
     <h2>Layers</h2>
     <label><input type="checkbox" data-l="states" checked> US states</label>
@@ -142,8 +143,8 @@ if (R) {
   const sl = document.getElementById("sl"), clk = document.getElementById("clk"), feed = document.getElementById("feed"), pb = document.getElementById("play");
   T = R.frames[0][0]; sl.min = T; sl.max = R.frames[R.frames.length - 1][0];
   const ks = Object.keys(RUNS), num = v => typeof v === "number" ? +v.toFixed(2) : v;
-  document.getElementById("met").textContent = ["".padEnd(19) + ks.map(k => k.padStart(9)).join("")].concat(
-    [...new Set(ks.flatMap(k => Object.keys(RUNS[k].metrics)))].map(m => m.padEnd(19) + ks.map(k => String(num(RUNS[k].metrics[m] ?? "-")).padStart(9)).join(""))).join("\n");
+  document.getElementById("met").innerHTML = `<caption>One column per brain, one row per metric</caption><thead><tr><td></td>${ks.map(k => `<th scope="col">${k}</th>`).join("")}</tr></thead><tbody>` +
+    [...new Set(ks.flatMap(k => Object.keys(RUNS[k].metrics)))].map(m => `<tr><th scope="row">${m}</th>${ks.map(k => `<td>${num(RUNS[k].metrics[m] ?? "-")}</td>`).join("")}</tr>`).join("") + "</tbody>";
   const fmt = t => `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   function ui() {
     sl.value = T; clk.textContent = fmt(T);
