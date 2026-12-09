@@ -42,6 +42,6 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - v0.1.0 released (DOI 10.5281/zenodo.24906562): Phase 0, E1-E5, B0-B3.
 - v0.2 done (2026-12-09, not yet released on Zenodo): this folder layout, facility folders, oversight agent, ATM-Bench,
   agent inspector on the web map, two hold fixes found by oversight. Open lessons: B0 climb into descending traffic
-  (kept, B0 is the reference), SCT Approach loss on B0 traffic seed 1.
+  (kept, B0 is the reference); SCT Approach: 2 losses and 2 arrivals that never land in 2,188 (needs resequencing).
 - Next: more Centers (ZOA, ZAB, ZDV) with Center-to-Center hand-offs and a supervisor that opens and closes sectors;
   real traffic replayed from ADS-B with a delay; language-model layer (flow manager, radio SLM). See `docs/concept.md`.

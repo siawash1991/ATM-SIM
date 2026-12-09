@@ -142,18 +142,36 @@ descents into traffic inside the 3 NM radar minimum and stretches that change th
 | Center → gate, KSAN, seeds 0 to 9 | B0 traffic | B1 traffic | B2 traffic | B3 traffic |
 |---|---|---|---|---|
 | Arrivals handed off / landed and parked | 147 / 147 | 147 / 147 | 147 / 147 | 147 / 147 |
-| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 1 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 0 / 0 | 0 / 0 / 0 |
 | Validator rejections | 0 | 0 | 0 | 0 |
-| Path stretches Approach needed | 60 | 39 | 27 | 57 |
-| Closest pair on final | 3.42 NM | 4.15 NM | 3.86 NM | 4.21 NM |
+| Path stretches Approach needed | 42 | 45 | 28 | 51 |
+| Closest pair on final | 4.37 NM | 4.19 NM | 3.79 NM | 4.15 NM |
 
-Approach was tuned on seeds 0 to 4 (seeds 5 to 9 held out). With the v0.2 hold fixes in the Center, B0's hand-off times moved
-and seed 1 now has one loss in the TRACON: two arrivals (a B789 and a B738) were cleared down to 8,000 ft 8 s apart, and
-speed changes did not keep them apart (1.69 NM). It is an Approach weakness, open as a lesson in
-[facilities/SCT/lessons](facilities/SCT/lessons). B1 traffic needs 35 % fewer stretches than B0 traffic:
-the one brain already delivers a better-spaced flow. B3 is the exception among the planners: it never holds in the Center, so
-more of the spacing is left to Approach (57 stretches); its reward stops at the Center boundary, and pricing TRACON work is
-the obvious next term. Click a KSAN arrival on the en-route map to follow it to its stand.
+Approach was tuned on seeds 0 to 4 and looked clean on 0 to 9. It was not robust: rerunning the chain on 30 more seeds
+showed 10 losses of separation, 5 wake-spacing losses and 3 go-arounds in about 2,200 arrivals. Three causes, all fixed in
+`atmsim/agents.py` / `atmsim/sim.py`: (1) speed changes were never probed, and the probe assumed current speeds, so a leader
+slowed into a crossing follower and stretched traffic sped up toward aircraft only 5 NM away; now every speed change is probed
+at assigned speeds (speeding up against everyone, slowing down against traffic ahead) and a follower never flies faster than
+converging traffic ahead; (2) Approach had no vertical tool, so two arrivals on the same downwind at the same level could only
+be spaced by speed; now the later one in the sequence is given 1,000 ft above (`CLIMB`) until the probe is clean; (3) the ILS
+clearance was given whenever an aircraft was within 14 NM and roughly aligned, which cut a path stretch short or put it in
+front of traffic already on the localizer; now it is given only with wake minimum + 1 NM to the aircraft ahead and behind.
+The flight model also let a fast aircraft orbit a waypoint inside its turn radius forever; a waypoint behind it and inside
+two turn radii now counts as passed.
+
+| Center → gate, 4 brains x 40 seeds (2,188 arrivals) | Before | After |
+|---|---|---|
+| Losses of separation / wake-spacing losses / go-arounds | 10 / 5 / 3 | 2 / 0 / 0 |
+| Closest pair on final | 1.72 NM | 3.73 NM |
+| Arrivals that never landed | 0 | 2 |
+
+Seeds 20 to 39 were never looked at while fixing (before 3 / 2 / 3, after 1 / 0 / 0). Still open
+([facilities/SCT/lessons](facilities/SCT/lessons)): 2 losses, and 2 arrivals that were refused the ILS for lack of spacing
+and had no other instruction, so they flew on and did not land; Approach needs a way to resequence (a vector away and back).
+On seeds 0 to 9 B2 traffic needs the fewest stretches (28; B0 42, B1 45, B3 51). Before this fix B1 traffic needed far fewer
+than B0's (39 vs 60); with a sounder Approach that gap is gone, so part of it was Approach's own weakness, not a better flow from
+the Center. B3 needs the most: it never holds in the Center, so more of the spacing is left to Approach; its reward stops at
+the Center boundary, and pricing TRACON work is the obvious next term. Click a KSAN arrival on the en-route map to follow it to its stand.
 
 **ATM-Bench and oversight (v0.2)**: every brain flies the same fixed traffic on three tracks, and an **oversight agent**
 reads each run's event log. It logs near mid-air collisions (inside 500 ft both ways), losses of separation, hard-SUA

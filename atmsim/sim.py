@@ -116,7 +116,9 @@ class Sim:
         if f is None: return "UNKNOWN_CALLSIGN"
         if f.freq != ins.role: return "WRONG_FREQUENCY"
         t, p = ins.type, ins.p
-        if t == "DESCEND" and not (1500 <= p["alt"] <= 15000 and p["alt"] % 100 == 0): return "ALT_OUT_OF_BOUNDS"
+        if t in ("DESCEND", "CLIMB") and not (1500 <= p["alt"] <= 15000 and p["alt"] % 100 == 0): return "ALT_OUT_OF_BOUNDS"
+        if t == "CLIMB" and any(g is not f and g.mode == "AIR" and math.dist((f.x, f.y), (g.x, g.y)) < 3 * NM and f.alt < g.alt < p["alt"] + 1000
+                                for g in self.fl.values()): return "ALT_THROUGH_TRAFFIC"   # nor up into it
         if t == "DESCEND" and any(g is not f and g.mode == "AIR" and math.dist((f.x, f.y), (g.x, g.y)) < 3 * NM and p["alt"] - 1000 < g.alt < f.alt
                                   for g in self.fl.values()): return "ALT_THROUGH_TRAFFIC"   # never clear down into traffic inside the 3 NM radar minimum
         if t == "SPEED" and not (140 <= p["kt"] <= 250): return "SPEED_OUT_OF_BOUNDS"
@@ -164,7 +166,7 @@ class Sim:
 
     def _apply(self, ins, f):
         t, p = ins.type, ins.p
-        if t == "DESCEND": f.tgt_alt = p["alt"]
+        if t in ("DESCEND", "CLIMB"): f.tgt_alt = p["alt"]
         elif t == "SPEED": f.tgt_spd = f.ordered_spd = p["kt"]
         elif t == "CLEARED_ILS": f.ils = True
         elif t == "CLEARED_TO_LAND": f.cleared_land, f.exit_node, f.exit_s = True, p["exit_node"], p["exit_s"]
@@ -210,8 +212,9 @@ class Sim:
         if f.ils and abs(ct) < 12 * NM and d < 25 * NM:            # localizer law (positive ct = left of course -> turn right)
             want = rw.heading + max(-35.0, min(35.0, 0.03 * ct))
         elif f.nav:
-            tx, ty = f.nav[0]; want = vec_to_hdg(tx - f.x, ty - f.y)
-            if math.hypot(tx - f.x, ty - f.y) < 500: f.nav.pop(0)
+            tx, ty = f.nav[0]; want = vec_to_hdg(tx - f.x, ty - f.y); dist = math.hypot(tx - f.x, ty - f.y)
+            r = f.spd * KT / math.radians(3)                          # turn radius at 3 deg/s: a waypoint behind and inside 2 r cannot be
+            if dist < 500 or (dist < 2 * r and abs((want - f.hdg + 540) % 360 - 180) > 90): f.nav.pop(0)   # reached, only orbited: passed
         else: want = f.hdg
         f.hdg = (f.hdg + max(-3 * dt, min(3 * dt, (want - f.hdg + 540) % 360 - 180))) % 360     # 3 deg/s
         tgt = f.tgt_alt

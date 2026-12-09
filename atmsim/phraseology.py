@@ -9,6 +9,7 @@ def render(i, call):
     return {
         "RADAR_CONTACT": lambda: f"{call}, {ROLE[i.role]}, radar contact, altimeter {p['altimeter']}.",
         "DESCEND": lambda: f"{call}, descend and maintain {p['alt']}.",
+        "CLIMB": lambda: f"{call}, climb and maintain {p['alt']}, traffic.",
         "SPEED": lambda: f"{call}, {p['dir']} speed to {p['kt']}.",
         "CLEARED_ILS": lambda: f"{call}, cleared ILS runway {p['rwy']} approach.",
         "CONTACT": lambda: f"{call}, contact {ROLE[p['to']]}{' ' + p['freq'] if p.get('freq') else ''}.",
@@ -24,6 +25,7 @@ def readback(i, call):
     p, t = i.p, i.type
     return {
         "DESCEND": lambda: f"Descend and maintain {p['alt']}, {call}.",
+        "CLIMB": lambda: f"Climb and maintain {p['alt']}, {call}.",
         "SPEED": lambda: f"Speed {p['kt']}, {call}.",
         "CLEARED_ILS": lambda: f"Cleared ILS runway {p['rwy']}, {call}.",
         "CONTACT": lambda: f"{ROLE[p['to']]}{' ' + p['freq'] if p.get('freq') else ''}, {call}.",

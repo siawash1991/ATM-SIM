@@ -29,4 +29,16 @@ class CenterToGate(unittest.TestCase):
         self.assertEqual(len(self.sim.transition(*east)), 2)            # straight in: join point, FAF
         self.assertEqual(len(self.sim.transition(*west)), 4)            # downwind abeam, base turn, join point, FAF
 
+    def test_tracon_regressions(self):
+        """Approach losses found after v0.2 (facilities/SCT/lessons): a leader slowed into a crossing follower (B0 traffic, seed 1);
+        two downwind arrivals merged at equal track miles (B1, seed 10); an ILS clearance cut a stretch short (B1, seed 17)."""
+        import run as phase0
+        from atmsim.ersim import run, B0, B1
+        for brain, seed in ((B0, 1), (B1, 10), (B1, 17)):
+            sim = run(None, brain(), seed=seed, n=60)
+            d = Path(tempfile.mkdtemp()); (d / "events.jsonl").write_text("\n".join(json.dumps(e) for e in sim.ev))
+            t0, fl = phase0.from_enroute(d)
+            _, m = phase0.run(f"test_chain_{seed}", flights=fl, t0=t0)
+            self.assertEqual((m.get("separation_losses", 0), m.get("wake_losses", 0), m["parked"]), (0, 0, len(fl)), (brain.__name__, seed))
+
 if __name__ == "__main__": unittest.main()
