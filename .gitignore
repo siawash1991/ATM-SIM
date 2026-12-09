@@ -11,3 +11,5 @@ web/enroute.js
 web/enroute_run.js
 .venv/
 promo/
+web/enroute_west.js
+web/enroute_run_west.js

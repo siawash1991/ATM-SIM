@@ -70,18 +70,21 @@ def report(incidents, title):
     return head + ("\n```\n" + "\n".join(line(i) for i in incidents) + "\n```\n" if incidents else "\nNo incidents.\n")
 
 
-def file_incidents(incidents, entrant, track, seed, n, minutes):
+def file_incidents(incidents, entrant, track, seed, n, minutes, region="ZLA", peak=False, supervisor=False):
     """Severity A/B: one regression scenario per traffic sample, one lesson per incident. Returns the regression id or None."""
     bad = [i for i in incidents if i["sev"] in "AB"]
     if not bad: return None
-    rid = f"{track}-s{seed}-n{n}-m{minutes}"
+    rid = f"{track}-s{seed}-n{n}-m{minutes}" + ("" if region == "ZLA" else f"-{region.lower()}")
     REGRESSIONS.mkdir(parents=True, exist_ok=True); LESSONS.mkdir(parents=True, exist_ok=True)
     p = REGRESSIONS / f"{rid}.json"
-    reg = json.loads(p.read_text()) if p.exists() else dict(id=rid, seed=seed, n=n, minutes=minutes, found=[])
+    reg = json.loads(p.read_text()) if p.exists() else dict(id=rid, seed=seed, n=n, minutes=minutes, found=[],
+                                                             **({"region": region, "peak": peak, "supervisor": supervisor} if region != "ZLA" else {}))
     for i in bad:
         f = dict(by=entrant, date=str(datetime.date.today()), **{k: i[k] for k in ("kind", "t", "cs", "cause", "why")})
         if not any(g["by"] == entrant and g["t"] == i["t"] and g["cs"] == i["cs"] for g in reg["found"]): reg["found"].append(f)
-        lp = LESSONS / f'{datetime.date.today()}-{entrant.lower()}-{rid}-{"-".join(i["cs"]).lower()}.md'
+        sec = (i.get("sec") or [""])[0]; where = LESSONS.parent.parent / sec.split(":")[0] / "lessons" if ":" in sec else LESSONS
+        where.mkdir(parents=True, exist_ok=True)                    # a WEST incident goes to the Center where it happened
+        lp = where / f'{datetime.date.today()}-{entrant.lower()}-{rid}-{"-".join(i["cs"]).lower()}.md'
         if not lp.exists():
             lp.write_text(f"# {i['kind']} {' / '.join(i['cs'])} under {entrant}\n\n- Status: open. A fix needs a proposal, a passing "
                           f"benchmark (this regression included) and a person's approval.\n- Traffic: `{rid}` (seed {seed}, {n} flights in "

@@ -1,7 +1,7 @@
 # ATM-SIM: map (read this first, then only the room you need)
 
 Open, reproducible multi-agent air-traffic-control simulator and benchmark on real FAA/OSM data: Los Angeles Center (ZLA)
-to the San Diego (KSAN) gate. Controllers ("brains") B0-B3 fly synthetic traffic; an oversight agent reviews every run;
+to the San Diego (KSAN) gate, and since v0.3 three Centers together (WEST: ZLA, ZOA, ZAB) with a sector supervisor. Controllers ("brains") B0-B3 fly synthetic traffic; an oversight agent reviews every run;
 ATM-Bench ranks entrants. Author: Siavash Dehnavi. Apache-2.0. Python 3.10+, standard library only (torch only to retrain).
 
 This repo is laid out with the Folder Method (Interpretable Context Methodology): this file is the map (layer 1), each room
@@ -12,6 +12,8 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 | Task | Read | Do not read |
 |---|---|---|
 | Change the Center sim, a brain, the shield or the probe | `atmsim/CONTEXT.md` | `web/`, `docs/research-fa.html` |
+| Fuel model (OpenAP table) | `atmsim/fuel.py` (docstring) | everything else |
+| Three Centers, Center-to-Center hand-offs, sector supervisor | `atmsim/CONTEXT.md`, then `Supervisor` in `atmsim/ersim.py` | training code |
 | Retrain B2 / B3 | `atmsim/CONTEXT.md`, then `atmsim/b2_train.py` or `atmsim/b3_train.py` | `web/`, `facilities/` |
 | Run or extend the benchmark, add an entrant, review incidents | `bench/CONTEXT.md` | `atmsim/b*_train.py`, `web/` |
 | What a facility (ZLA Center, SoCal TRACON, KSAN tower) does, its rules and lessons | `facilities/CONTEXT.md` | `atmsim/b*_train.py` |
@@ -26,6 +28,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - Never commit downloaded data (`data/`), generated runs (`runs/`) or web files built from OSM/FAA data
   (`web/replay.js`, `web/enroute.js`, `web/enroute_run.js`); they are git-ignored. OSM is ODbL.
 - Large downloads (for example adsb.lol daily dumps, ~3.6 GB) and new packages or models need the owner's approval first.
+  Approved so far: torch, numpy, openap (all only in `.venv`, optional).
 - Every instruction goes through a validator; learned brains also go through the safety shield. Never remove either to win
   a metric. A safety fix must pass the benchmark, regressions included.
 - A result that changes a metric says which seeds and scenarios it used. Report what did not work too.

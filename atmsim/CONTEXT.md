@@ -7,8 +7,9 @@ Do not load: `web/` (unless the change shows on the map), `bench/results.json`, 
 
 | File | What | Read when |
 |---|---|---|
-| `ersim.py` | Center kernel (`ErSim`: validator, truth monitor, metrics), B0, B1, scenarios, web export | almost always |
-| `enroute.py` | ZLA world: ARTCC, airways, fixes, SUA, routing | routes, SUA |
+| `ersim.py` | Center kernel (`ErSim`: validator, truth monitor, metrics), sector `Supervisor`, B0, B1, scenarios, web export | almost always |
+| `enroute.py` | world: one ARTCC (`EnRoute("ZLA")`) or a region (`EnRoute("WEST")` = ZLA + ZOA + ZAB): airways, fixes, SUA, routing | routes, SUA |
+| `fuel.py`, `fuel_openap.json` | fuel flow by type, altitude, airspeed, phase (table built offline with OpenAP) | fuel |
 | `b2.py` | B2: observation, 19 manoeuvre classes, plain-Python net, safety shield | learned brains |
 | `b3.py` | B3 (PPO fine-tune of B2): weights, rollout sampler, per-flight cost | RL |
 | `b2_train.py`, `b3_train.py` | training (torch, optional) | retraining only |

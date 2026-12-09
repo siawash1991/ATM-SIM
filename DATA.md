@@ -10,7 +10,8 @@ data (e.g. `runs/*/replay.json`, `web/replay.js`) must follow the source licence
 | [aviationweather.gov](https://aviationweather.gov/) | METAR | US Government work | |
 | [adsb.lol history](https://github.com/adsblol) | Real traffic (Phase 1+) | **ODbL 1.0** | Same share-alike rules as OSM |
 | [OpenSky Network](https://opensky-network.org/) | Real traffic (alternative) | Research / non-commercial terms | Check their terms before redistributing |
-| FAA Aeronautical Data Delivery Service (ArcGIS open data: Boundary_Airspace, ATS_Route, DesignatedPoints, NavaidComponents, Special_Use_Airspace) | ARTCC boundaries, airways, fixes, navaids, SUA (E1) | US Government work | Not for navigation; endpoint quota 6000 request units/min |
+| FAA Aeronautical Data Delivery Service (ArcGIS open data: Boundary_Airspace, ATS_Route, DesignatedPoints, NavaidComponents, Special_Use_Airspace) | ARTCC boundaries, airways, fixes, navaids, SUA for ZLA (E1) and ZOA, ZAB (v0.3: `python3 fetch_enroute.py ZOA`, `... ZAB`) | US Government work | Not for navigation; endpoint quota 6000 request units/min |
+| [OpenAP](https://openap.dev) (Sun, Hoekstra, Ellerbroek 2020, TU Delft) | Fuel-flow table `atmsim/fuel_openap.json` (kg/h by type, altitude, airspeed, phase), generated offline by `atmsim/fuel.py` | Library LGPL-3.0; the committed table is numeric model output | OpenAP is an optional tool, never imported by the simulator; cite Sun et al., "OpenAP: An open-source aircraft performance model for air transportation studies and simulations", Aerospace 7(8), 2020 |
 | [FAA NASR 28-day subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) | Same data, authoritative cycle files (later) | US Government work | Not for navigation |
 | FAA CIFP | SIDs, STARs, approaches (E1+) | US Government work | Not for navigation |
 | [Natural Earth](https://www.naturalearthdata.com/) admin-1, 1:50m | US state outlines (E1) | Public domain | |

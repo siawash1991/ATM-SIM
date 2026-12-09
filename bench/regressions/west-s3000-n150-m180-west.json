@@ -1,0 +1,23 @@
+{
+ "id": "west-s3000-n150-m180-west",
+ "seed": 3000,
+ "n": 150,
+ "minutes": 180,
+ "found": [
+  {
+   "by": "B0",
+   "date": "2026-12-09",
+   "kind": "LOS",
+   "t": 6140,
+   "cs": [
+    "UAL1190",
+    "SKW998"
+   ],
+   "cause": "instruction",
+   "why": "Controller said \"UAL1190, descend and maintain FL270\" 20 s before (sector ZLA:LAX-H)"
+  }
+ ],
+ "region": "WEST",
+ "peak": true,
+ "supervisor": true
+}

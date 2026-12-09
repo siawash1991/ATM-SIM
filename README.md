@@ -9,7 +9,7 @@ AI agents control traffic from the en-route Center to the gate. The long-term qu
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
 continuous descent, without losing separation, and how much does that buy over today's sector-by-sector control?
 
-Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
+Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
 
 New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of this repository and which folder to read for which task.
 
@@ -27,6 +27,7 @@ New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of thi
 | E4 | Brains B2 / B3: one learned network over all flights (attention over neighbours), trained by imitation of B1 + DAgger (B2), then fine-tuned by reinforcement learning (B3, PPO); both flown behind a safety shield | **Done** |
 | E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** |
 | v0.2 | Folder layout (map + rooms), facility folders with lessons, oversight agent, ATM-Bench (tactical, stress, regressions) with a leaderboard, agent inspector on the map | **Done** |
+| v0.3 | Three Centers in one world (ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor that opens and closes positions, OpenAP fuel model, west benchmark track | **Done** |
 
 ## Quickstart (Phase 0)
 
@@ -42,6 +43,9 @@ python3 -m atmsim.ersim --seed 0               # E2-E4: same 60 flights under B0
 python3 -m atmsim.ersim --compare 12           # B0 / B1 / B2 / B3 tables below (12 seeds, ~12 min)
 python3 -m atmsim.bench                         # v0.2: ATM-Bench, every brain on every track (~6 min on 8 cores) -> bench/, web/bench.js
 python3 -m atmsim.oversight --brain b1 --seed 0  # v0.2: oversight report for one run
+python3 fetch_enroute.py ZOA && python3 fetch_enroute.py ZAB   # v0.3: two more Centers (~2 MB each, rate-limited)
+python3 -m atmsim.enroute WEST                  # v0.3: three-Center world -> web/enroute_west.js
+python3 -m atmsim.ersim --region WEST --n 150 --minutes 180 --peak --supervisor   # -> web/enroute_run_west.js
 python3 run.py --enroute runs/er_b1_s0         # E5: the KSAN arrivals of that Center run, flown on to the gate -> web/replay.js
 
 uv venv .venv && uv pip install -r requirements-ml.txt   # E4, optional: torch + numpy, only to retrain B2 / B3
@@ -71,13 +75,21 @@ first contact and gives it an SUA-free direct route, one climb to cruise (CCO), 
 | Upstream entry + departure release delay (min per flight) | 0.04 | 0.25 |
 | Flight time in ZLA (min per flight) | 23.7 | 22.4 |
 | Track miles / great-circle | 1.052 | 1.020 |
-| Fuel (relative model, kg per flight) | 1285 | 1217 |
+| Fuel (OpenAP table, kg per flight) | 1337 | 1235 |
 | Instructions incl. hand-offs (per flight) | 7.6 | 5.9 |
 
-B1 cuts level flight in climb and descent by about 80 %, holding by 45 %, fuel by 5 %, flight time by 5 % and track miles
+B1 cuts level flight in climb and descent by about 80 %, holding by 45 %, fuel by 7.6 %, flight time by 5 % and track miles
 by 3 %, with no losses and miles-in-trail at hand-off close to B0 (12 vs 9 misses in about 520 arrivals). The price is upstream
-entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight). Fuel
-is a fixed per-type table, so treat it as relative.
+entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight).
+
+*Fuel (v0.3).* Fuel now comes from a table built with [OpenAP](https://openap.dev) (TU Delft, open aircraft performance
+model): fuel flow by type, altitude, true airspeed and phase (climb, level, idle descent), at one reference mass per type
+and without wind ([atmsim/fuel.py](atmsim/fuel.py)); the simulator reads the table and stays standard-library Python.
+Until v0.2 fuel was one cruise number per type times a fixed factor per phase, which could not see what the brains change:
+a level-off at 11,000 ft costs a B738 about 50 % more fuel per mile than cruise at FL350, and an idle descent far less. With
+OpenAP the savings against B0 are larger than before (12 seeds: B1 −7.6 % instead of −5.3 %, B3 −9.7 % instead of −7.0 %).
+They are comparisons inside this simulator, not claims about real flights. B3 was trained with the old fuel model and is not
+retrained.
 
 **Learned brains B2 and B3 (E4)**: one small network (about 10 k parameters) looks at every flight each 12 s probe cycle:
 its own state, the B1 probe's view (predicted conflicts, whether its wanted level is clear, its slot error) and its 8 nearest
@@ -107,7 +119,7 @@ weights and learns only from this simulator. Both are flown behind a **safety sh
 | Upstream entry + departure release delay (min per flight) | 0.25 | 0.23 | 0.29 | 0.26 |
 | Flight time in ZLA (min per flight) | 22.4 | 22.2 | 22.0 | 22.3 |
 | Track miles / great-circle | 1.020 | 1.014 | 1.006 | 1.021 |
-| Fuel (relative model, kg per flight) | 1217 | 1207 | 1195 | 1209 |
+| Fuel (OpenAP table, kg per flight) | 1235 | 1225 | 1207 | 1229 |
 | Instructions incl. hand-offs (per flight) | 5.9 | 5.5 | 5.4 | 7.1 |
 | Learned brain: instructions from the net / from the shield | - | 2027 / 51 | 1998 / 56 | 3171 / 0 |
 
@@ -188,11 +200,11 @@ must pass the benchmark, and are approved by a person. Tracks: *tactical*, 12 he
 density); *regressions*. Rank: fewest safety events over all tracks, then fuel per flight. Full tables:
 [bench/LEADERBOARD.md](bench/LEADERBOARD.md); a new controller enters with `--entrant NAME=module:Class`.
 
-| ATM-Bench v0.2 | B3 | B2 | B1 | B0 | B2 alone (ablation) |
+| ATM-Bench v0.3 | B3 | B2 | B1 | B0 | B2 alone (ablation) |
 |---|---|---|---|---|---|
-| Safety events, all tracks (NMAC + LoS + SUA) | 0 | 0 | 0 | 2 | 67 |
-| Close calls, tactical / stress | 4 / 7 | 5 / 3 | 7 / 3 | 13 / 19 | 20 / 16 |
-| Fuel, tactical / stress (kg per flight) | 1185 / 1261 | 1234 / 1319 | 1237 / 1329 | 1274 / 1435 | 1216 / 1298 |
+| Safety events, all tracks (NMAC + LoS + SUA) | 0 | 0 | 0 | 3 | 214 |
+| Close calls, tactical / stress / west | 4 / 7 / 3 | 5 / 3 / 5 | 7 / 3 / 22 | 13 / 19 / 85 | 20 / 16 / 54 |
+| Fuel, tactical / stress / west (kg per flight, OpenAP) | 1202 / 1293 / 2490 | 1253 / 1356 / 2540 | 1255 / 1366 / 2575 | 1328 / 1510 / 2754 | 1238 / 1337 / 2663 |
 | Track / great-circle, tactical | 1.007 | 1.028 | 1.032 | 1.054 | 1.026 |
 | MIT violations, tactical | 15 | 14 | 8 | 6 | 13 |
 
@@ -204,6 +216,33 @@ without a probe. Both are fixed (every hold exit is probed; it holds 30 s longer
 B1, B2 and B3 have no safety events on any track or regression. B0 keeps one loss in the stress track (counted twice in the table: that sample is also a regression): its 5-minute probe let a
 climb start toward descending traffic. B0 is the untuned reference, so it is left as it is and the lesson stays open. B3 still
 ranks first, but holds tactical miles-in-trail worst (15 vs B1's 8): its reward stops at the Center boundary.
+
+**Three Centers and a sector supervisor (v0.3)**: Los Angeles (ZLA), Oakland (ZOA) and Albuquerque (ZAB) Centers now run
+as one world (`EnRoute("WEST")`, FAA open data for each). Traffic flies departure TRACON to arrival TRACON over 36 city pairs
+(San Francisco, Oakland, San Jose, Sacramento, Los Angeles, San Diego, Las Vegas, Phoenix, Tucson, Albuquerque), crossing
+Center boundaries on the way (about one Center-to-Center hand-off per flight). A **sector supervisor** opens and closes
+controller positions with the traffic, the way facilities combine sectors at night: one position for a whole Center when
+it is quiet, high and low when a position passes 12 aircraft, every sector at the peak, and back again; each open position
+is one controller agent, and every decision is logged with its reason. The benchmark's *west* track flies 4 samples of 150
+flights in 180 min with demand peaking mid-window ([map](https://atm-sim-sigma.vercel.app/enroute.html?r=west)).
+
+| ATM-Bench v0.3, west track (4 x 150 flights, three Centers) | B3 | B2 | B1 | B0 |
+|---|---|---|---|---|
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
+| Fuel (OpenAP, kg per flight) | 2490 | 2540 | 2575 | 2754 |
+| Track / great-circle | 1.021 | 1.036 | 1.049 | 1.073 |
+| Holding (min per flight) | 0.00 | 0.53 | 0.84 | 1.77 |
+| Instructions per flight | 10.7 | 11.6 | 12.4 | 14.5 |
+| Most positions open at once / position-hours per sample | 16 / 32.1 | 16 / 32.1 | 20 / 32.7 | 16 / 32.5 |
+
+- B2 and B3 were trained only on ZLA traffic and fly the three Centers without a loss behind the shield (the shield-less
+  ablation has 147 safety events on this track). B3 burns 9.6 % less fuel than B0.
+- On seed 0 the supervisor staffs about 31 position-hours where keeping all 20 sectors open would take about 88 (65 % fewer).
+- Not good enough yet: at the peak some positions carry more than 12 aircraft even with every sector open (about 50
+  position-minutes per sample; on seed 0 mostly ZOA's Fresno high sector, on the San Francisco - Los Angeles corridor). Our
+  sectors are synthetic and far fewer than the real ones; a real facility would also hold departures on the ground (flow
+  management, planned for the language-model layer). B0 keeps its known weakness (a climb into descending traffic, now also
+  in ZLA's Los Angeles high sector); Centers hand off without letters of agreement (no boundary restrictions yet).
 
 Python 3.10+, standard library only (torch is needed only to retrain B2 / B3). Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
@@ -222,6 +261,7 @@ atmsim/b2_train.py     B2 training: cloning + DAgger (optional torch); weights c
 atmsim/b3.py           B3: RL fine-tune of B2 (same network, same shield); rollout sampler and per-flight cost
 atmsim/b3_train.py     B3 training: PPO (optional torch); weights committed as atmsim/b3_weights.json
 atmsim/oversight.py    oversight agent: incidents, likely causes, regression scenarios, lessons
+atmsim/fuel.py         fuel flow from an OpenAP table (atmsim/fuel_openap.json, rebuilt offline with OpenAP)
 atmsim/bench.py        ATM-Bench runner, scoring, leaderboard (bench/results.json, bench/LEADERBOARD.md, web/bench.js)
 bench/                 benchmark room: results, leaderboard, regressions/*.json
 facilities/            one folder per facility (ZLA Center, SCT TRACON, SAN tower): what its agents must know, lessons
@@ -241,7 +281,7 @@ verified against Doc 4444, paraphrased FAA-style phraseology. En-route (E1): SUA
 airways treated as two-way, no SIDs/STARs, no winds, sector boundaries not public (ARTCC level only), free routes avoid
 convex hulls of SUA (conservative); restricted/warning/prohibited areas are hard and always active, MOAs and alert areas are
 advisory. E2: synthetic traffic, point mass, instant turns, no wind, TRACONs are 30 NM rings, arrival streams are TRACON
-quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from a fixed per-type table (OpenAP later),
+quadrants (corner posts), sectors are synthetic (FAA sector maps are not public), fuel from an OpenAP table at one reference mass per type (no mass change, no wind),
 upstream facilities only hand off separated traffic. E3: B1 uses first-come-first-served slots (no optimiser yet), constant-speed
 4D probe with a 1 NM buffer, inside 150 NM of hand-off a tactical in-trail check spaces each arrival behind the
 flight really ahead of it, no winds in the timing model. E5: one fixed TRACON pattern per runway (no STARs), Approach separates with
@@ -268,6 +308,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991))
 - How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.2.0 is [10.5281/zenodo.25018144](https://doi.org/10.5281/zenodo.25018144), v0.1.0 is 10.5281/zenodo.24906563)
+- Fuel model: OpenAP, Sun J., Hoekstra J.M., Ellerbroek J. (2020), Aerospace 7(8):104 (library LGPL-3.0; used offline only).
 - Code and docs: **Apache License 2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)).
 - Data is **not** in this repository; it is downloaded by scripts and keeps its own licence (OpenStreetMap is ODbL). Generated
   runs that contain OSM-derived geometry must carry OSM attribution. See [DATA.md](DATA.md).

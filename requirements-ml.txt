@@ -1,3 +1,5 @@
-# Optional: only to (re)train the learned brain B2. The simulator and B2 inference need neither.
+# Optional: only to (re)train the learned brains B2 / B3, or to rebuild the OpenAP fuel table (atmsim/fuel.py).
+# The simulator, B2/B3 inference and the benchmark need none of these.
 torch>=2.0
 numpy>=1.24
+openap==2.6.2    # LGPL-3.0, offline only: .venv/bin/python -m atmsim.fuel

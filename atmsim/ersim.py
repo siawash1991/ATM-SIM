@@ -5,11 +5,12 @@ Like the airport sim, every instruction goes through `ErSim.issue` -> `validate`
 and a truth monitor counts real separation losses independently of what any controller believes.
 
 ponytail: point mass with instant turns, no wind, TRACONs are 30 NM rings, sectors are synthetic (FAA sector maps are not
-public), fuel from a fixed per-type fuel-flow table (swap in OpenAP), linear-extrapolation conflict probe."""
+public), fuel from an OpenAP table by altitude, speed and phase (atmsim/fuel.py), linear-extrapolation conflict probe."""
 import json, math, random
 from dataclasses import dataclass, field
 from .sim import Instr
 from .enroute import EnRoute, inside, path_hits, HARD_SUA
+from .fuel import kg_per_h
 
 SEP_NM, SEP_FT = 5.0, 1000.0
 ALERT_NM = 6.0            # oversight: a pair inside 6 NM and 1000 ft that kept 5 NM is a close call (logged, not a loss)
@@ -188,9 +189,10 @@ class ErSim:
         f.s["flown_nm"] += d
         vs = f.vs(); f.alt = min(f.cleared, f.alt + vs * DT / 60) if vs > 0 else max(f.cleared, f.alt + vs * DT / 60) if vs < 0 else f.alt
         if f.alt >= f.rfl - 100: f.at_cruise = True
-        ph = f.phase()   # ponytail: cruise fuel flow scales ~(v/v_cruise)^2 when slowed; OpenAP when it matters
+        ph = f.phase()
+        f.s["fuel_kg"] += kg_per_h(f.actype, f.alt, f.gs, ph) * DT / 3600           # OpenAP table: altitude, speed, phase (atmsim/fuel.py)
         k = (1.15 if f.alt < 20000 else min(1.0, (f.gs / f.cruise) ** 2)) if ph == "R" else 1.0
-        f.s["fuel_kg"] += f.ff * FUEL_K[ph] * k * DT / 3600
+        f.s["fuel_rel_kg"] = f.s.get("fuel_rel_kg", 0.0) + f.ff * FUEL_K[ph] * k * DT / 3600   # v0.1-v0.2 relative model, kept for comparison
         if ph == "H": f.s["hold_s"] += DT
         elif vs == 0 and not f.at_cruise: f.s["level_climb_s"] += DT
         elif vs == 0 and f.descending and f.arr and f.alt > HANDOFF_ALT + 100: f.s["level_desc_s"] += DT
@@ -252,6 +254,7 @@ class ErSim:
             if d > 0:                                                # departure release time (TBFM-style ground delay)
                 sp["at"] = self.t + d; self.stats["release_delay_min"] += d / 60; self.add(sp); continue
             self._spawn(sp)
+        if self.supervisor: self.supervisor.step()
         if self.brain: self.brain.act(self)
         for f in list(self.fl.values()):
             if not f.done: self._move(f)
@@ -274,11 +277,76 @@ class ErSim:
         gc = tot("gc_nm")
         return dict(flights=len(fs), completed=sum(f.done for f in fs), **self.stats,
                     level_climb_min=round(tot("level_climb_s") / 60, 1), level_desc_min=round(tot("level_desc_s") / 60, 1),
-                    hold_min=round(tot("hold_s") / 60, 1), fuel_t=round(tot("fuel_kg") / 1000, 2),
+                    hold_min=round(tot("hold_s") / 60, 1), fuel_t=round(tot("fuel_kg") / 1000, 2), fuel_rel_t=round(sum(f.s.get("fuel_rel_kg", 0) for f in fs) / 1000, 2),
                     time_min=round(sum(f.s.get("time_s", 0) for f in fs) / 60, 1),
                     flown_nm=round(tot("flown_nm")), great_circle_nm=round(gc), track_ratio=round(tot("flown_nm") / max(gc, 1), 3),
                     instr_per_flight=round((self.stats["instructions"] + self.stats["handoffs"]) / n, 2),
-                    arrivals=len(arr), arrival_alt_ok=sum(1 for e in self.ev if e["type"] == "handoff_tracon" and e["ok"]))
+                    arrivals=len(arr), arrival_alt_ok=sum(1 for e in self.ev if e["type"] == "handoff_tracon" and e["ok"]),
+                    **({f"sup_{k}": round(v, 1) for k, v in self.supervisor.st.items()} if self.supervisor else {}))
+
+
+# ---------- supervisor: sector positions follow the traffic ----------
+class Supervisor:
+    """Opens and closes controller positions as traffic changes, the way facilities combine sectors at night and split
+    them at the peak. Each Center has fixed combinations: level 0 = one position for the whole Center, 1 = high and low,
+    2 = every base sector (area x stratum). Every 5 min: a position above CAP aircraft is split (next level); the Center is
+    combined (previous level) when that plan would stay under LOW x CAP. A frequency change is counted only when a flight
+    moves to another position (crossing base sectors inside one position needs no hand-off).
+    ponytail: load = aircraft in the position now (no look-ahead), CAP is one number for every position (real monitor alert
+    parameters differ by sector), combinations are a fixed tree (no optimiser). Agent instances = open positions."""
+    CAP, LOW, EVERY = 12, 0.6, 300
+
+    def __init__(self, sim):
+        self.sim, self.next = sim, 0.0
+        self.centers = list(sim.er.ids)
+        self.level = {c: 0 for c in self.centers}
+        self.open = {}                                               # position -> time opened
+        self.timeline = []                                           # [t, {position: aircraft}] every check, for the map
+        self.st = dict(position_min=0.0, peak_load=0, over_cap_min=0.0, splits=0, combines=0, max_positions=0)
+        sim.stats["freq_changes"] = 0
+
+    def center(self, sector): return sector.split(":")[0] if self.sim.multi else self.centers[0]
+
+    def position(self, sector, level=None):
+        c = self.center(sector); lv = self.level[c] if level is None else level
+        return c if lv == 0 else f"{c}-{sector[-1]}" if lv == 1 else sector
+
+    def loads(self, c, level):
+        out = {}
+        for f in self.sim.active():
+            if self.center(f.sector) == c: k = self.position(f.sector, level); out[k] = out.get(k, 0) + 1
+        return out
+
+    def moved(self, f, frm, to):
+        if self.position(frm) != self.position(to): self.sim.stats["freq_changes"] += 1
+
+    def step(self):
+        sim = self.sim
+        if sim.t < self.next: return
+        self.next = sim.t + self.EVERY
+        for c in self.centers:
+            lv, now = self.level[c], self.loads(c, self.level[c])
+            if now and max(now.values()) > self.CAP and lv < 2:
+                busy = max(now, key=now.get); self.level[c] = lv + 1; self.st["splits"] += 1
+                sim.think("SUP", f"{busy} has {now[busy]} aircraft (> {self.CAP}): split {c} into {sorted(self.loads(c, lv + 1)) or 'its sectors'}.", cs=[])
+            elif lv > 0:
+                coarse = self.loads(c, lv - 1)
+                if max(coarse.values(), default=0) <= self.LOW * self.CAP:
+                    self.level[c] = lv - 1; self.st["combines"] += 1
+                    sim.think("SUP", f"{c} is quiet (at most {max(coarse.values(), default=0)} aircraft per position after combining): combine to {sorted(coarse) or [c]}.", cs=[])
+        loads = {k: v for c in self.centers for k, v in self.loads(c, self.level[c]).items()}
+        names = {self.position(s, self.level[self.center(s)]) for s in self.base_sectors()}
+        for p in names - set(self.open): self.open[p] = sim.t; sim.log("position_open", position=p)
+        for p in set(self.open) - names: del self.open[p]; sim.log("position_close", position=p)
+        self.timeline.append([round(sim.t), {p: loads.get(p, 0) for p in sorted(names)}])
+        self.st["position_min"] += len(names) * self.EVERY / 60
+        self.st["max_positions"] = max(self.st["max_positions"], len(names))
+        self.st["peak_load"] = max(self.st["peak_load"], max(loads.values(), default=0))
+        self.st["over_cap_min"] += sum(1 for v in loads.values() if v > self.CAP) * self.EVERY / 60
+
+    def base_sectors(self):
+        if self.sim.multi: return [f"{c}:{a[1:]}-{s}" for c in self.centers for a in self.sim.seeds_by[c] for s in "HL"]
+        return [f"{a[1:]}-{s}" for a in self.sim.sector_seeds for s in "HL"]
 
 
 # ---------- B0: today's sector-tactical controllers ----------
@@ -718,7 +786,7 @@ def scenario(er, seed=0, n=48, minutes=90, peak=False):
         rfl = min(rfl, TYPES[actype][3] - 2000)
         start_inside = math.dist(path[0], er.airports[o]["xy"]) < TRACON_NM + 2
         at = rng.triangular(0, minutes * 60, minutes * 30) if peak else rng.uniform(0, minutes * 60)
-        key = (o if start_inside else ("entry", o, d))
+        key = ((o, d) if len(er.ids) > 1 else o) if start_inside else ("entry", o, d)   # WEST: 3 min per departure route, not per airport
         at = max(at, last.get(key, -1e9) + 180); last[key] = at      # departures / entries no closer than 3 min
         cs = f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}"
         while cs in {o["cs"] for o in out}: cs = f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}"   # callsigns are unique
@@ -766,13 +834,15 @@ def compare_table(er, seeds, n, minutes, brains=None):
     return "\n".join(out)
 
 
-def export_web(sims, out):
-    """All runs (same seed, different brains) into one file, so the viewer can switch brains."""
+def export_web(sims, out, every=20):
+    """All runs (same seed, different brains) into one file, so the viewer can switch brains. every: seconds between frames."""
     from .oversight import review
     runs = {}
     for sim in sims:
+        frames = [fr for fr in sim.frames if fr[0] % every == 0]
         instr = [e for e in sim.ev if e["type"] in ("instr", "think", "separation_loss", "nmac", "close_call", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
-        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:6000], metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
+        sup = sim.supervisor
+        runs[type(sim.brain).__name__] = dict(frames=frames, events=instr[:12000], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
                                               incidents=review(sim.ev), routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
     out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
 
@@ -782,18 +852,21 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--seed", type=int, default=0); ap.add_argument("--n", type=int, default=60)
     ap.add_argument("--minutes", type=int, default=90); ap.add_argument("--brain", default="all", choices=[*BRAINS, "b2", "b2_noshield", "b3", "all"])
     ap.add_argument("--compare", type=int, metavar="SEEDS", help="print the B0 vs B1 table over seeds 0..SEEDS-1 and exit")
+    ap.add_argument("--region", default="ZLA", help="ZLA, or WEST (ZLA + ZOA + ZAB, v0.3)"); ap.add_argument("--peak", action="store_true")
+    ap.add_argument("--supervisor", action="store_true", help="sector supervisor opens and closes positions with the traffic")
     a = ap.parse_args()
     from .b2 import B2, B2NoShield, WEIGHTS                          # learned brain, if trained (python -m atmsim.b2_train)
     from .b3 import B3, WEIGHTS3                                    # RL fine-tune of B2 (python -m atmsim.b3_train)
     if WEIGHTS.exists(): BRAINS.update(b2=B2)
     if WEIGHTS3.exists(): BRAINS.update(b3=B3)
     if WEIGHTS.exists(): BRAINS.update(b2_noshield=B2NoShield)        # ablation: table only, not on the web map
-    root = pathlib.Path(__file__).resolve().parent.parent; er, sims = EnRoute("ZLA"), []
+    root = pathlib.Path(__file__).resolve().parent.parent; er, sims = EnRoute(a.region), []
+    tag = "" if a.region == "ZLA" else "_" + a.region.lower()
     if a.compare:
         print(compare_table(er, a.compare, a.n, a.minutes)); raise SystemExit
     for b in ([k for k in BRAINS if k != "b2_noshield"] if a.brain == "all" else [a.brain]):
-        sim = run(er, brain=BRAINS[b](), seed=a.seed, n=a.n, minutes=a.minutes); sims.append(sim)
-        out = root / "runs" / f"er_{b}_s{a.seed}"; out.mkdir(parents=True, exist_ok=True)
+        sim = run(er, brain=BRAINS[b](), seed=a.seed, n=a.n, minutes=a.minutes, peak=a.peak, supervisor=a.supervisor); sims.append(sim)
+        out = root / "runs" / f"er{tag}_{b}_s{a.seed}"; out.mkdir(parents=True, exist_ok=True)
         (out / "events.jsonl").write_text("\n".join(json.dumps(e) for e in sim.ev))
         m = sim.summary(); (out / "metrics.json").write_text(json.dumps(m, indent=1)); print(b, json.dumps(m))
-    export_web(sims, root / "web" / "enroute_run.js")
+    export_web(sims, root / "web" / f"enroute_run{tag}.js", every=20 if a.region == "ZLA" else 40)
