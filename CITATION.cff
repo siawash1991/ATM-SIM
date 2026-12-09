@@ -3,8 +3,8 @@ message: "If you use ATM-SIM in research, please cite it as below."
 title: "ATM-SIM: an open air-traffic-management simulator and benchmark from real data"
 type: software
 license: Apache-2.0
-version: "0.1.0"
-date-released: "2026-12-06"
+version: "0.2.0"
+date-released: "2026-12-09"
 doi: "10.5281/zenodo.24906562"
 authors:
   - given-names: "Siavash"
@@ -17,3 +17,4 @@ keywords:
   - trajectory-based operations
   - continuous descent operations
   - benchmark
+  - safety oversight
