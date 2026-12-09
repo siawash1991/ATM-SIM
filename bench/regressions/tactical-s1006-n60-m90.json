@@ -1,0 +1,20 @@
+{
+ "id": "tactical-s1006-n60-m90",
+ "seed": 1006,
+ "n": 60,
+ "minutes": 90,
+ "found": [
+  {
+   "by": "B1",
+   "date": "2026-12-09",
+   "kind": "LOS",
+   "t": 7660,
+   "cs": [
+    "AAL1931",
+    "SWA1127"
+   ],
+   "cause": "instruction",
+   "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)"
+  }
+ ]
+}

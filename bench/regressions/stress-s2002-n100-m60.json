@@ -1,0 +1,20 @@
+{
+ "id": "stress-s2002-n100-m60",
+ "seed": 2002,
+ "n": 100,
+ "minutes": 60,
+ "found": [
+  {
+   "by": "B0",
+   "date": "2026-12-09",
+   "kind": "LOS",
+   "t": 6296,
+   "cs": [
+    "DAL1958",
+    "DAL537"
+   ],
+   "cause": "instruction",
+   "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)"
+  }
+ ]
+}

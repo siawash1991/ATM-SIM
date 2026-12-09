@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATM-Bench Leaderboard</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--muted:#5d6b78;--line:#d9e0e6;--own:#0b6bcb;--good:#15803d;--bad:#b3261e;--warn:#c2410c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1319;--card:#151d26;--ink:#e6ebf1;--muted:#93a2b1;--line:#26323e;--own:#5aa7ff;--good:#4ade80;--bad:#ff8a80;--warn:#fb923c}}
+:root[data-theme="dark"]{--bg:#0d1319;--card:#151d26;--ink:#e6ebf1;--muted:#93a2b1;--line:#26323e;--own:#5aa7ff;--good:#4ade80;--bad:#ff8a80;--warn:#fb923c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:10px 16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:16px;margin:0}a{color:var(--own)}.sub{color:var(--muted);font-size:12px}
+main{max-width:1040px;margin:0 auto;padding:16px}
+h2{font-size:18px;margin:28px 0 6px}h3{font-size:15px;margin:18px 0 4px}
+p,li{max-width:75ch}.note{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.5px}
+caption{text-align:left;color:var(--muted);font-size:12.5px;padding-bottom:4px}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th[scope=row],td.l{text-align:left;font-weight:normal;white-space:normal}thead th{font-weight:600}
+.ok{color:var(--good)}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn)}
+.tag{font-size:11.5px;color:var(--muted)}code{font:12.5px ui-monospace,Menlo,monospace}
+ul.inc{padding-left:18px;font-size:13px}ul.inc li{margin:2px 0}
+</style>
+</head>
+<body>
+<header><h1>ATM-Bench</h1><span class="sub">ATM-SIM air-traffic-control benchmark</span><a href="enroute.html">ZLA en-route map →</a><a href="index.html">KSAN approach replay →</a></header>
+<main id="m"><p>Loading… (needs <code>bench.js</code>, written by <code>python3 -m atmsim.bench</code>)</p></main>
+<script src="bench.js"></script>
+<script>
+const B = window.BENCH, m = document.getElementById("m"), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const COLS = [["safety", "Safety events (NMAC + loss of separation + SUA)", "lo"], ["nmac", "Near mid-air collisions", "lo"], ["losses", "Losses of separation", "lo"],
+  ["sua", "Hard-SUA infringements", "lo"], ["close_calls", "Close calls (inside 6 NM, under 1000 ft)", "lo"], ["no_fix", "Probe cycles with no clean fix", "lo"],
+  ["rejections", "Validator refusals", "lo"], ["mit_violations", "Miles-in-trail violations at hand-off", "lo"], ["arrival_alt_ok", "Arrivals at altitude at hand-off (%)", "hi"],
+  ["fuel_kg", "Fuel (kg per flight, relative model)", "lo"], ["track_ratio", "Track miles / great-circle", "lo"], ["hold_min", "Holding (min per flight)", "lo"],
+  ["delay_min", "Upstream delay (min per flight)", "lo"], ["instr", "Instructions per flight", "lo"], ["completed", "Flights completed", "hi"], ["flights", "Flights", ""]];
+const SEV = { A: "near mid-air collision", B: "loss of separation / SUA", C: "close call" };
+if (B) {
+  const E = B.rank, tr = B.tracks, real = E.filter(e => !B.entrants[e].ablation);
+  const best = (b, k, dir) => { const v = real.map(e => b[e][k]); return dir === "lo" ? Math.min(...v) : dir === "hi" ? Math.max(...v) : null; };
+  const head = `<thead><tr><td></td>${E.map(e => `<th scope="col">${e}${B.entrants[e].ablation ? '<br><span class="tag">ablation</span>' : ""}</th>`).join("")}</tr></thead>`;
+  const track = (name, b) => { const c = tr[name], cap = Array.isArray(c) ? `${c.length} regression samples` : `${c.seeds.length} samples, ${c.n} flights in ${c.minutes} min each (seeds ${c.seeds[0]}–${c.seeds.at(-1)})`;
+    return `<div class="card"><table><caption>${name}: ${cap}. Best non-ablation value in bold.</caption>${head}<tbody>` +
+      COLS.map(([k, label, dir]) => { const bv = best(b, k, dir); return `<tr><th scope="row">${label}</th>${E.map(e => { const v = b[e][k];
+        const cls = k === "safety" || k === "nmac" || k === "losses" || k === "sua" ? (v ? "bad" : "ok") : ""; return `<td class="${cls}">${v === bv && dir && !B.entrants[e].ablation ? `<b>${v}</b>` : v}</td>`; }).join("")}</tr>`; }).join("") + "</tbody></table></div>"; };
+  m.innerHTML = `<h2 style="margin-top:6px">Leaderboard v${B.version}</h2>
+  <p>Every entrant controls the same fixed traffic in Los Angeles Center. An oversight agent reviews each run. <b>Rank: fewest safety events over all
+  tracks, then least fuel per flight on the tactical track.</b> Everything else is reported, not scored. Run on ${B.date} (${B.minutes} min on 8 cores).</p>
+  <div class="card"><table><caption>Overall ranking</caption><thead><tr><th scope="col" style="text-align:left">Rank</th><th scope="col" style="text-align:left">Entrant</th>
+  <th scope="col">Safety events, all tracks</th><th scope="col">Fuel, tactical (kg per flight)</th></tr></thead><tbody>` +
+  E.map((e, k) => `<tr><td class="l">${k + 1}</td><th scope="row"><b>${e}</b> <span class="tag">${esc(B.entrants[e].desc)}</span></th><td class="${B.overall[e].safety ? "bad" : "ok"}">${B.overall[e].safety}</td><td>${B.overall[e].fuel_kg}</td></tr>`).join("") +
+  `</tbody></table></div>
+  <h2>Tracks</h2><p class="note">tactical: held-out traffic at today's density, never used for tuning or training. stress: about 2.5 times the density.
+  regressions: every traffic sample on which an entrant once had a serious incident; each must stay at zero.</p>` +
+  Object.keys(B.board).map(k => track(k, B.board[k])).join("") +
+  `<h2>Regressions</h2><p class="note">A serious incident (A or B) becomes a regression scenario and a lesson in the facility folder. Fixes are made by people and must pass all of them.</p>` +
+  (B.regressions.length ? `<div class="card"><table><caption>Safety events of each entrant on each regression sample</caption><thead><tr><th scope="col" style="text-align:left">Sample</th><th scope="col" style="text-align:left">Found</th>${E.map(e => `<th scope="col">${e}</th>`).join("")}</tr></thead><tbody>` +
+    B.regressions.map(r => `<tr><th scope="row"><code>${esc(r.id)}</code></th><td class="l">${r.found.map(f => `${esc(f.by)}, ${esc(f.date)}: ${esc(f.kind)} ${esc(f.cs.join(" / "))}. ${esc(f.why)}${f.status ? ` <b>${esc(f.status)}</b>` : ""}`).join("<br>")}</td>${E.map(e => { const v = (r.result || {})[e]; return `<td class="${v ? "bad" : "ok"}">${v ?? "–"}</td>`; }).join("")}</tr>`).join("") + "</tbody></table></div>" : "<p>None yet.</p>") +
+  `<h2>Incidents found by oversight</h2>` + E.map(e => { const inc = B.incidents[e] || [];
+    return `<h3>${e} <span class="tag">${inc.length ? inc.length + (inc.length >= 40 ? "+" : "") + " (A, B or C)" : "none of severity A, B or C"}</span></h3>` + (inc.length ? `<ul class="inc">${inc.slice(0, 8).map(i =>
+      `<li><b class="${i.sev === "C" ? "warn" : "bad"}">${i.sev}</b> ${SEV[i.sev]}, ${i.track} seed ${i.seed}, ${esc(i.cs.join(" / "))}${i.nm !== undefined ? `, ${i.nm} NM ${i.ft} ft` : ""}: ${esc(i.why)}</li>`).join("")}</ul>` : ""); }).join("") +
+  `<h2>Enter your own controller</h2><p>Any Python class with <code>act(sim)</code> that changes flights only through <code>sim.issue(Instr(...))</code>:</p>
+  <div class="card"><code>python3 -m atmsim.bench --entrant MyBrain=mypkg.mymod:MyBrain --only B1 MyBrain</code></div>
+  <p class="note">Limits: one Center (ZLA), synthetic traffic, point-mass aircraft, no wind, relative fuel model; a difference of a few events is within noise.
+  Research prototype, not for operational use. Source and method: <a href="https://github.com/siawash1991/ATM-SIM">github.com/siawash1991/ATM-SIM</a> (Apache-2.0) · ATM-SIM by <b>Siavash Dehnavi</b>.</p>`;
+}
+</script>
+</body>
+</html>

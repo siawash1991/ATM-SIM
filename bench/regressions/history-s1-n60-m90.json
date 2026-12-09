@@ -1,0 +1,19 @@
+{
+ "id": "history-s1-n60-m90",
+ "seed": 1,
+ "n": 60,
+ "minutes": 90,
+ "found": [
+  {
+   "by": "B3 v2 (second PPO run, before the shield fixes)",
+   "date": "2026-12-06",
+   "kind": "SUA",
+   "t": null,
+   "cs": [
+    "AAL521"
+   ],
+   "cause": "sua",
+   "why": "a shield-approved vector led into R-2508: the validator checked SUA only at the current level, not on the way back to the route. Fixed: VECTOR is checked over the band from current to cleared level, including the leg back."
+  }
+ ]
+}

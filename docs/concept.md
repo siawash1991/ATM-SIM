@@ -135,3 +135,33 @@ The gap ATM-SIM targets is the *combination*: real-data scenarios + gate-to-gate
 - Point-mass aircraft, simplified wind, no human factors model in early phases.
 - A centralised brain is a single point of failure and hard to certify; real ATC is sectorised partly for these reasons. The
   benchmark measures what a central planner *could* buy, it does not argue that sectors should be removed.
+
+## 7. After v0.2: from one Center to the whole country
+
+The long-term target is a US-wide, always-running simulation: Centers, TRACONs and towers, each worked by agents, fed with
+real traffic replayed from ADS-B with a delay (so origin and destination are known and runs are reproducible), with fuel
+and CO2 saved against today's style shown live. Principles fixed now so later layers fit:
+
+- **Model size follows the time horizon, not the facility.** Second-by-second separation stays with small networks behind
+  a deterministic shield and validator, in every facility. Large language models work where decisions are slow and
+  ambiguous: national flow management (reroutes, ground delays, every 10-15 min), incident investigation, explanations.
+  Small fine-tuned models (LoRA) handle radio phraseology, readback checks and pilot requests.
+- **Agents are instances, knowledge is files.** A supervisor opens and closes sectors with the traffic (as real facilities
+  combine sectors at night) by starting another controller instance with that sector's folder under `facilities/`, not by
+  training a new model. Long-running language agents fold finished work into short notes (context folding) so a 24-hour
+  shift fits in memory.
+- **Oversight closes the loop, people approve.** Every incident becomes a regression scenario and a lesson that all
+  facilities read; fixes are proposed, must pass the benchmark, and are merged by a person.
+- **Fuel savings are estimates and say so**: against B0 on the same traffic (fair), and against the real flown track
+  (indicative only: real flights met winds, weather and constraints the simulator does not have).
+
+| Version | Adds |
+|---|---|
+| v0.2 | folder layout, facility folders, oversight agent, ATM-Bench (tactical, stress, regressions), agent inspector |
+| v0.3 | neighbouring Centers (ZOA, ZAB, ZDV), Center-to-Center hand-offs, sector supervisor |
+| v0.4 | real traffic replayed from ADS-B (adsb.lol, ODbL) with a delay; fuel-saved dashboard |
+| v0.5 | all 20 CONUS Centers, about 30 busy airports with TRACON and tower agents; always-on server |
+| v0.6 | language-model layer: flow manager, radio SLM, investigator; text adapter so LLM agents can enter the benchmark |
+
+Prior art at national scale exists (for example NASA's FACET). What this project adds is openness, learned controllers
+behind a shield, inspectable reasoning per agent, and incidents that turn into regression tests automatically.

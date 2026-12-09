@@ -1,0 +1,20 @@
+{
+ "id": "history-s2-n60-m90",
+ "seed": 2,
+ "n": 60,
+ "minutes": 90,
+ "found": [
+  {
+   "by": "B3 v2 (second PPO run, before the shield fixes)",
+   "date": "2026-12-06",
+   "kind": "LOS",
+   "t": null,
+   "cs": [
+    "NKS679",
+    "AAL2333"
+   ],
+   "cause": "not_predicted",
+   "why": "the probe assumed a speed increase beyond the aircraft's speed at its level, then the resolver gave up on a pair already inside its buffer at t=0. Fixed: speed increases capped at gs_at(alt), no prediction buffer at t=0."
+  }
+ ]
+}

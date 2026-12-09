@@ -12,6 +12,8 @@ from .sim import Instr
 from .enroute import EnRoute, inside, path_hits, HARD_SUA
 
 SEP_NM, SEP_FT = 5.0, 1000.0
+ALERT_NM = 6.0            # oversight: a pair inside 6 NM and 1000 ft that kept 5 NM is a close call (logged, not a loss)
+NMAC_NM, NMAC_FT = 500 / 6076.0, 500.0   # near mid-air collision: inside 500 ft both ways
 TRACON_NM = 30.0          # TRACON approximated as a ring around the airport
 HANDOFF_ALT = 11000       # arrival crossing restriction at the TRACON boundary
 STRATUM = 24000           # sector split: FL240 and above = high sector
@@ -70,7 +72,7 @@ class ErSim:
     def __init__(self, er: EnRoute, seed=0):
         self.er, self.rng, self.t = er, random.Random(seed), 0.0
         self.fl, self.queue, self.ev, self.frames, self.brain = {}, [], [], [], None
-        self.loss_open, self.sua_seen = set(), set()
+        self.loss_open, self.sua_seen, self.near = set(), set(), {}   # near: pair -> closest approach while inside the alert band
         self.stats = dict(losses=0, sua_infringements=0, rejections=0, instructions=0, handoffs=0, mit_violations=0, min_mit_nm=99.0, entry_delay_min=0.0, release_delay_min=0.0)
         self.last_handoff = {}
         seeds = [a for a in ("KLAX", "KLAS", "KSAN", "KPSP") if a in er.airports]
@@ -79,6 +81,7 @@ class ErSim:
                          min(p[1] for poly in s["polys"] for p in poly[0]), max(p[1] for poly in s["polys"] for p in poly[0])) for s in er.sua if s["type"] in HARD_SUA]
 
     def log(self, type, **kw): self.ev.append({"t": round(self.t), "type": type, **kw})
+    def think(self, role, text, **kw): self.log("think", role=role, text=text, **kw)   # a controller's reasoning, for the inspector
 
     # ---------- traffic ----------
     def add(self, spec): self.queue.append(spec); self.queue.sort(key=lambda s: s["at"])
@@ -198,17 +201,29 @@ class ErSim:
         act = [f for f in self.fl.values() if not f.done]
         for i, f in enumerate(act):
             for g in act[i + 1:]:
-                k = (f.cs, g.cs); bad = math.dist((f.x, f.y), (g.x, g.y)) < SEP_NM and abs(f.alt - g.alt) < SEP_FT - 1
+                k = (f.cs, g.cs); nm, ft = math.dist((f.x, f.y), (g.x, g.y)), abs(f.alt - g.alt)
+                bad = nm < SEP_NM and ft < SEP_FT - 1
                 if bad and k not in self.loss_open:
                     self.loss_open.add(k); self.stats["losses"] += 1
-                    self.log("separation_loss", a=f.cs, b=g.cs, nm=round(math.dist((f.x, f.y), (g.x, g.y)), 2), ft=round(abs(f.alt - g.alt)))
+                    self.log("separation_loss", a=f.cs, b=g.cs, nm=round(nm, 2), ft=round(ft), ph=f.phase() + g.phase(), sec=[f.sector, g.sector])
                 elif not bad: self.loss_open.discard(k)
+                if nm < NMAC_NM and ft < NMAC_FT and ("nmac",) + k not in self.loss_open:
+                    self.loss_open.add(("nmac",) + k); self.log("nmac", a=f.cs, b=g.cs, nm=round(nm, 3), ft=round(ft))
+                if nm < ALERT_NM and ft < SEP_FT - 1:                    # truth monitor: closest approach of every pair in the alert band
+                    c = self.near.get(k)
+                    if not c or nm < c["nm"]: self.near[k] = dict(t=round(self.t), nm=round(nm, 2), ft=round(ft), ph=f.phase() + g.phase(), sec=[f.sector, g.sector], start=c["start"] if c else round(self.t))
+                elif k in self.near: self._close(k)
         if int(self.t) % 20 == 0:
             for f in act:
                 for s, x0, x1, y0, y1 in self.sua_box:
                     if x0 <= f.x <= x1 and y0 <= f.y <= y1 and s["floor"] <= f.alt < s["ceil"] and (f.cs, s["name"]) not in self.sua_seen \
                             and any(inside((f.x, f.y), p) for p in s["polys"]):
                         self.sua_seen.add((f.cs, s["name"])); self.stats["sua_infringements"] += 1; self.log("sua_infringement", cs=f.cs, sua=s["name"])
+
+    def _close(self, k):
+        """A pair left the alert band: log its closest approach (a close call if it never lost separation)."""
+        c = self.near.pop(k)
+        if c["nm"] >= SEP_NM: self.log("close_call", a=k[0], b=k[1], **c)
 
     def step(self):
         while self.queue and self.queue[0]["at"] <= self.t:
@@ -231,7 +246,11 @@ class ErSim:
         self.t += DT
 
     def active(self): return [f for f in self.fl.values() if not f.done]
-    def finished(self): return not self.queue and not self.active()
+    def finished(self):
+        done = not self.queue and not self.active()
+        if done:
+            for k in list(self.near): self._close(k)
+        return done
 
     def summary(self):
         fs = list(self.fl.values()); n = max(1, len(fs)); arr = [f for f in fs if f.arr]
@@ -280,7 +299,7 @@ class B0:
 
     def conflict(self, f, g, cleared=None, hdg=None, spd=None, g_opt=None):
         if math.dist((f.x, f.y), (g.x, g.y)) > (f.gs + g.gs) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
-        sep = SEP_NM + (HOLD_R if f.hold or g.hold else 0)
+        sep = SEP_NM + HOLD_R * (bool(f.hold) + bool(g.hold))       # a holder can be anywhere on its circle: one radius per holder
         for t in range(0, self.LOOK_S + 1, 10):
             a, b = self.pos(f, t, cleared, hdg, spd), self.pos(g, t, **(g_opt or {}))
             if a is None or b is None: return None
@@ -329,7 +348,7 @@ class B0:
             for f in sorted(fs, key=lambda f: f.seq):
                 e = eta[f.cs]
                 if f.hold:
-                    if sim.t >= f.efc: sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
+                    if sim.t >= f.efc: self.resume(sim, f)
                     last = max(last, f.slot)
                 elif e < last + need:                                  # too close behind the previous arrival
                     if f.remaining() > 60:
@@ -341,6 +360,13 @@ class B0:
                         sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": 220}), f"{f.cs}, reduce speed to 220")
                     last = last + need
                 else: last = e
+
+    def resume(self, sim, f):
+        """Leave the hold only if the way out (from the aircraft's place on the circle back to its route) probes clean;
+        otherwise hold 30 s more. Found by oversight on held-out traffic: resuming unprobed caused losses next to other holders."""
+        h, f.hold = f.hold, None; ok = self.clean(sim, f); f.hold = h
+        if ok: return sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
+        f.efc = sim.t + 30; sim.think(f.sector, f"{f.cs}: leaving the hold now would conflict; 30 s more.", cs=[f.cs]); return False
 
     def hold_ok(self, sim, f):
         """Probe a hold before issuing it: the holding aircraft becomes a fixed obstacle for everyone behind it."""
@@ -372,7 +398,8 @@ class B0:
         self.meter(sim)
         for i, f in enumerate(act):                                  # safety first
             for g in act[i + 1:]:
-                if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None: self.resolve(sim, f, g)
+                if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                    sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
         for f in act:                                                # then move toward intent when the probe is clean
             if abs(f.cleared - f.want) < 1 or f.cs in self.busy: continue
             step = 1000 if f.want > f.cleared else -1000
@@ -449,13 +476,16 @@ class B1(B0):
 
     # --- once per flight ---
     def plan(self, sim, f):
-        d = self.direct(sim, f)
-        if d and sum(math.dist(p, q) for p, q in zip([(f.x, f.y)] + d, d)) < f.remaining() - 1:
-            sim.issue(Instr("ROUTE", f.cs, f.sector, {"path": [list(q) for q in d]}), f"{f.cs}, cleared direct, hand-off point")
+        d = self.direct(sim, f); rem, why = f.remaining(), "filed route kept"
+        if d and sum(math.dist(p, q) for p, q in zip([(f.x, f.y)] + d, d)) < rem - 1:
+            saved = rem - sum(math.dist(p, q) for p, q in zip([(f.x, f.y)] + d, d))
+            if sim.issue(Instr("ROUTE", f.cs, f.sector, {"path": [list(q) for q in d]}), f"{f.cs}, cleared direct, hand-off point"): why = f"SUA-free direct, {saved:.0f} NM shorter"
         f.want = f.rfl
         if f.arr and f.cs not in self.sta:
             slot = self.free_slot(f.stream, sim.t + self.eta_s(f, f.cruise))
             self.sta[f.cs] = slot; self.slots[f.stream].append(slot)
+        sim.think(f.sector, f"First contact {f.cs} {f.orig}-{f.dest}: {why}, one climb to FL{f.rfl / 100:.0f}" +
+                  (f", slot at {f.stream} in {(self.sta[f.cs] - sim.t) / 60:.0f} min" if f.cs in self.sta else ""), cs=[f.cs])
 
     def reslot(self, f, eta):
         self.slots[f.stream].remove(self.sta[f.cs]); t = self.free_slot(f.stream, eta)
@@ -485,8 +515,9 @@ class B1(B0):
         tgo, e_fast = self.slot_tgo(sim, f)
         cap, early = self.cap_for(f, tgo, e_fast)
         if early > 60 and f.cs not in self.stretched and f.remaining() > 80 and self.stretch(sim, f, early * cap / 3600 * 0.9):
-            self.stretched.add(f.cs)
-        elif early > 60 and f.remaining() <= 45 and self.hold_ok(sim, f): self.hold(sim, f, early)
+            self.stretched.add(f.cs); sim.think(f.sector, f"{f.cs} is {early:.0f} s early for its slot even at minimum speed: path stretch.", cs=[f.cs])
+        elif early > 60 and f.remaining() <= 45 and self.hold_ok(sim, f):
+            sim.think(f.sector, f"{f.cs} is {early:.0f} s early, too close to hand-off to stretch: hold (last resort).", cs=[f.cs]); self.hold(sim, f, early)
         elif early > 60: self.reslot(f, sim.t + tgo - early)            # cannot lose the time: move up to an earlier free slot
         self.say_speed(sim, f, cap)
 
@@ -526,7 +557,7 @@ class B1(B0):
         if f.descending and not (cap and cap < (cur or vmax) - 8): return  # after top of descent: only slow down (keeps the profile)
         if cap and not self.clean(sim, f, spd=cap): return            # never slow into the path of traffic behind
         if (cap == 0 and cur) or (cap and abs(cap - (cur or vmax)) >= 8):
-            sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": cap}), f"{f.cs}, " + (f"maintain {cap} knots" if cap else "resume normal speed"))
+            sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": cap}), f"{f.cs}, " + (f"maintain {cap:.0f} knots" if cap else "resume normal speed"))
 
     def update_want(self, sim, f):
         if f.arr and f.remaining() <= desc_nm(f.alt, f.cruise, f.spd_cmd) + self.TOD_NM: f.want = HANDOFF_ALT   # top of descent: CDO
@@ -559,7 +590,7 @@ class B1(B0):
                     self.busy.add(m.cs); return True
             elif HANDOFF_ALT - 1000 <= v <= m.ceil and v != m.cleared and self.clean(sim, m, cleared=v) and self.say_alt(sim, m, v, "traffic"):
                 self.busy.add(m.cs); return True
-        sim.log("unresolved", a=f.cs, b=g.cs); return False
+        sim.log("unresolved", a=f.cs, b=g.cs); sim.think(f.sector, f"No clean option for {f.cs} / {g.cs} this cycle; will retry.", cs=[f.cs, g.cs]); return False
 
     def make_room(self, sim, f, alt):
         """Keep a climb/descent continuous: give the level traffic in the way a small offset or speed change instead.
@@ -589,7 +620,7 @@ class B1(B0):
         act, self.busy = sim.active(), set()
         for f in act:
             if f.cs not in self.seen: self.seen.add(f.cs); self.plan(sim, f)
-            if f.hold and sim.t >= f.efc: sim.issue(Instr("RESUME", f.cs, f.sector, {}), f"{f.cs}, resume own navigation")
+            if f.hold and sim.t >= f.efc: self.resume(sim, f)
         tick = sim.t >= self.next_replan
         if tick:
             self.next_replan = sim.t + self.REPLAN_S
@@ -604,7 +635,8 @@ class B1(B0):
         for f in act: self.update_want(sim, f)
         for i, f in enumerate(act):
             for g in act[i + 1:]:
-                if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None: self.resolve(sim, f, g)
+                if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                    sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
         for f in act:
             if abs(f.cleared - f.want) < 1 or f.cs in self.busy: continue
             if not self.clean(sim, f, cleared=f.want) and self.make_room(sim, f, f.want): self.say_alt(sim, f, f.want, "cco/cdo"); continue
@@ -712,11 +744,12 @@ def compare_table(er, seeds, n, minutes, brains=None):
 
 def export_web(sims, out):
     """All runs (same seed, different brains) into one file, so the viewer can switch brains."""
+    from .oversight import review
     runs = {}
     for sim in sims:
-        instr = [e for e in sim.ev if e["type"] in ("instr", "separation_loss", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
-        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:4000], metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
-                                              routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
+        instr = [e for e in sim.ev if e["type"] in ("instr", "think", "separation_loss", "nmac", "close_call", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
+        runs[type(sim.brain).__name__] = dict(frames=sim.frames, events=instr[:6000], metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
+                                              incidents=review(sim.ev), routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
     out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
 
 

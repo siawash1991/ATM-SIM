@@ -18,6 +18,11 @@ from .ersim import B0, B1, SEP_NM, HANDOFF_ALT, desc_nm
 
 CLASSES = ["NONE", "ALT_WANT", "ALT_STEP", "LEVEL_OFF", "ALT_UP", "ALT_DOWN", "SPD_RESUME", "SPD_METER", "SPD_250", "SPD_M30",
            "SPD_M60", "SPD_P20", "VEC_R20", "VEC_L20", "VEC_R35", "VEC_L35", "STRETCH", "HOLD", "DIRECT"]
+SAY = dict(ALT_WANT="climb or descend to the wanted level", ALT_STEP="step toward the wanted level", LEVEL_OFF="level off for traffic",
+           ALT_UP="2000 ft up for traffic", ALT_DOWN="2000 ft down for traffic", SPD_RESUME="resume normal speed", SPD_METER="speed to meet the arrival slot",
+           SPD_250="250 kt for the descent profile", SPD_M30="30 kt slower", SPD_M60="60 kt slower", SPD_P20="20 kt faster",
+           VEC_R20="20° right", VEC_L20="20° left", VEC_R35="35° right", VEC_L35="35° left", STRETCH="path stretch for spacing",
+           HOLD="hold", DIRECT="direct to the hand-off point")    # reasoning text for the inspector
 K, NB_NM = 8, 100.0                       # neighbours per flight, search radius
 WEIGHTS = Path(__file__).with_name("b2_weights.json")
 clip = lambda v, a=-2.0, b=2.0: max(a, min(b, v))
@@ -177,8 +182,12 @@ class B2(B1):
             c = self.choose(f, *obs[f.cs])
             if c == "NONE": continue
             n0 = sim.stats["instructions"]
-            if self.do(sim, f, c, tick): self.busy.add(f.cs); moved.add(f.cs); self.b2["net_actions"] += sim.stats["instructions"] - n0
-            else: self.b2["vetoed"] += 1; self.vetoes[f.cs] = self.vetoes.get(f.cs, 0) + 1
+            if self.do(sim, f, c, tick):
+                self.busy.add(f.cs); moved.add(f.cs); self.b2["net_actions"] += sim.stats["instructions"] - n0
+                sim.think(f.sector, f"Policy: {SAY.get(c, c)} for {f.cs}.", cs=[f.cs])
+            else:
+                self.b2["vetoed"] += 1; self.vetoes[f.cs] = self.vetoes.get(f.cs, 0) + 1
+                sim.think(f.sector, f"Policy wanted {SAY.get(c, c)} for {f.cs}; not said (the probe saw a conflict, or nothing to do).", cs=[f.cs])
         if tick:                                                       # bookkeeping B1 does in replan: keep the slot table honest
             for f in act:
                 if f.arr and f.cs in self.sta and not f.hold:
@@ -190,7 +199,8 @@ class B2(B1):
             n0 = sim.stats["instructions"]
             for i, f in enumerate(act):
                 for g in act[i + 1:]:
-                    if f.cs not in self.busy and g.cs not in self.busy and self.conflict(f, g) is not None:
+                    if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                        sim.think(f.sector, f"Shield: {f.cs} and {g.cs} still lose separation in {tc} s after the policy. B1 resolver takes over.", cs=[f.cs, g.cs])
                         n1 = sim.stats["instructions"]; self.resolve(sim, f, g); d = sim.stats["instructions"] - n1
                         for cs in (f.cs, g.cs): self.fixes[cs] = self.fixes.get(cs, 0) + d
             self.b2["shield_fixes"] += sim.stats["instructions"] - n0
@@ -225,7 +235,7 @@ class B2(B1):
             if f.descending and not (cap and cap < (cur or f.cruise) - 8): return False
             if cap and not self.ok(sim, f, spd=cap): return False
             if not ((cap == 0 and cur) or (cap and abs(cap - (cur or f.cruise)) >= 8)): return False
-            return sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": cap}), f"{f.cs}, " + (f"maintain {cap} knots" if cap else "resume normal speed"))
+            return sim.issue(Instr("SPEED", f.cs, f.sector, {"kt": cap}), f"{f.cs}, " + (f"maintain {cap:.0f} knots" if cap else "resume normal speed"))
         if c.startswith("VEC_"):
             dh = (20 if c.endswith("20") else 35) * (1 if c[4] == "R" else -1)
             h = (f.hdg + dh) % 360; vi = Instr("VECTOR", f.cs, f.sector, {"hdg": round(h), "dur": self.VEC_S})

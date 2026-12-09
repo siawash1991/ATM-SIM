@@ -1,0 +1,20 @@
+{
+ "id": "tactical-s1008-n60-m90",
+ "seed": 1008,
+ "n": 60,
+ "minutes": 90,
+ "found": [
+  {
+   "by": "B1",
+   "date": "2026-12-09",
+   "kind": "LOS",
+   "t": 6680,
+   "cs": [
+    "ASA286",
+    "ASA163"
+   ],
+   "cause": "fix_did_not_hold",
+   "why": "the probe predicted it and a fix was given, but the pair still came close"
+  }
+ ]
+}
