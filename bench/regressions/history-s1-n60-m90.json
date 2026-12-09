@@ -13,7 +13,8 @@
     "AAL521"
    ],
    "cause": "sua",
-   "why": "a shield-approved vector led into R-2508: the validator checked SUA only at the current level, not on the way back to the route. Fixed: VECTOR is checked over the band from current to cleared level, including the leg back."
+   "why": "a shield-approved vector led into R-2508: the validator checked SUA only at the current level, not on the way back to the route. Fixed: VECTOR is checked over the band from current to cleared level, including the leg back.",
+   "status": "Fixed in 3afa6b8."
   }
  ]
 }

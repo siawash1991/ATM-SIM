@@ -29,4 +29,4 @@ To `SAN` Tower at 9 NM on the localizer.
 
 ## Lessons
 
-None filed yet.
+See `lessons/`.

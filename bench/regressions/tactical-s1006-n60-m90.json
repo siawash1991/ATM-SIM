@@ -14,7 +14,8 @@
     "SWA1127"
    ],
    "cause": "instruction",
-   "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)"
+   "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   }
  ]
 }

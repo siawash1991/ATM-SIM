@@ -9,7 +9,9 @@ AI agents control traffic from the en-route Center to the gate. The long-term qu
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
 continuous descent, without losing separation, and how much does that buy over today's sector-by-sector control?
 
-Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map](https://atm-sim-sigma.vercel.app/enroute.html) ·  Concept and training plan: [docs/concept.md](docs/concept.md)
+Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
+
+New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of this repository and which folder to read for which task.
 
 > Research prototype. Not certified, not for operational use, no safety claim.
 
@@ -24,6 +26,7 @@ Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route 
 | E3 | Brain B1: one planner over every flight (time-based slots, SUA-free direct routes, CCO/CDO, 4D conflict resolution); B0 vs B1 on the same traffic, brain switch on the web map | **Done** |
 | E4 | Brains B2 / B3: one learned network over all flights (attention over neighbours), trained by imitation of B1 + DAgger (B2), then fine-tuned by reinforcement learning (B3, PPO); both flown behind a safety shield | **Done** |
 | E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** |
+| v0.2 | Folder layout (map + rooms), facility folders with lessons, oversight agent, ATM-Bench (tactical, stress, regressions) with a leaderboard, agent inspector on the map | **Done** |
 
 ## Quickstart (Phase 0)
 
@@ -37,6 +40,8 @@ python3 fetch_enroute.py ZLA                   # E1: FAA en-route data for Los A
 python3 -m atmsim.enroute                      # airway vs direct vs SUA-free per city pair, writes web/enroute.js
 python3 -m atmsim.ersim --seed 0               # E2-E4: same 60 flights under B0, B1, B2, B3, writes runs/er_b*_s0/*, web/enroute_run.js
 python3 -m atmsim.ersim --compare 12           # B0 / B1 / B2 / B3 tables below (12 seeds, ~12 min)
+python3 -m atmsim.bench                         # v0.2: ATM-Bench, every brain on every track (~6 min on 8 cores) -> bench/, web/bench.js
+python3 -m atmsim.oversight --brain b1 --seed 0  # v0.2: oversight report for one run
 python3 run.py --enroute runs/er_b1_s0         # E5: the KSAN arrivals of that Center run, flown on to the gate -> web/replay.js
 
 uv venv .venv && uv pip install -r requirements-ml.txt   # E4, optional: torch + numpy, only to retrain B2 / B3
@@ -59,18 +64,18 @@ first contact and gives it an SUA-free direct route, one climb to cruise (CCO), 
 |---|---|---|
 | Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 |
 | Validator rejections | 2 | 0 |
-| MIT violations at hand-off | 8 | 10 |
+| MIT violations at hand-off | 9 | 12 |
 | Arrivals at or below 11,000 ft at hand-off | 98.5 % | 99.4 % |
-| Level flight while climbing / descending (min per flight) | 1.25 / 1.38 | 0.25 / 0.22 |
-| Holding (min per flight) | 0.49 | 0.33 |
+| Level flight while climbing / descending (min per flight) | 1.25 / 1.40 | 0.25 / 0.21 |
+| Holding (min per flight) | 0.54 | 0.29 |
 | Upstream entry + departure release delay (min per flight) | 0.04 | 0.25 |
-| Flight time in ZLA (min per flight) | 23.7 | 22.5 |
-| Track miles / great-circle | 1.050 | 1.021 |
-| Fuel (relative model, kg per flight) | 1279 | 1220 |
+| Flight time in ZLA (min per flight) | 23.7 | 22.4 |
+| Track miles / great-circle | 1.052 | 1.020 |
+| Fuel (relative model, kg per flight) | 1285 | 1217 |
 | Instructions incl. hand-offs (per flight) | 7.6 | 5.9 |
 
-B1 cuts level flight in climb and descent by about 80 %, holding by 30 %, fuel by 5 %, flight time by 5 % and track miles
-by 3 %, with no losses and miles-in-trail at hand-off close to B0 (10 vs 8 misses in about 520 arrivals). The price is upstream
+B1 cuts level flight in climb and descent by about 80 %, holding by 45 %, fuel by 5 %, flight time by 5 % and track miles
+by 3 %, with no losses and miles-in-trail at hand-off close to B0 (12 vs 9 misses in about 520 arrivals). The price is upstream
 entry delay: traffic waits a little longer outside ZLA until its entry is conflict-free (0.25 vs 0.04 min per flight). Fuel
 is a fixed per-type table, so treat it as relative.
 
@@ -93,21 +98,21 @@ weights and learns only from this simulator. Both are flown behind a **safety sh
 
 | Metric (12 seeds x 60 flights) | B1 | B2 + shield | B3 + shield | B2 alone (ablation) |
 |---|---|---|---|---|
-| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 36 / 0 |
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 34 / 0 |
 | Validator rejections | 0 | 0 | 0 | 0 |
-| MIT violations at hand-off | 10 | 14 | 12 | 7 |
+| MIT violations at hand-off | 12 | 8 | 12 | 7 |
 | Arrivals at or below 11,000 ft at hand-off | 99.4 % | 99.8 % | 99.2 % | 100.0 % |
-| Level flight while climbing / descending (min per flight) | 0.25 / 0.22 | 0.29 / 0.20 | 0.31 / 0.22 | 0.22 / 0.15 |
-| Holding (min per flight) | 0.33 | 0.17 | 0.00 | 0.08 |
-| Upstream entry + departure release delay (min per flight) | 0.25 | 0.23 | 0.29 | 0.24 |
-| Flight time in ZLA (min per flight) | 22.5 | 22.2 | 22.0 | 22.3 |
-| Track miles / great-circle | 1.021 | 1.014 | 1.006 | 1.020 |
-| Fuel (relative model, kg per flight) | 1220 | 1206 | 1195 | 1207 |
-| Instructions incl. hand-offs (per flight) | 5.9 | 5.6 | 5.4 | 7.1 |
-| Learned brain: instructions from the net / from the shield | - | 2051 / 55 | 1998 / 56 | 3179 / 0 |
+| Level flight while climbing / descending (min per flight) | 0.25 / 0.21 | 0.29 / 0.20 | 0.31 / 0.22 | 0.23 / 0.15 |
+| Holding (min per flight) | 0.29 | 0.17 | 0.00 | 0.11 |
+| Upstream entry + departure release delay (min per flight) | 0.25 | 0.23 | 0.29 | 0.26 |
+| Flight time in ZLA (min per flight) | 22.4 | 22.2 | 22.0 | 22.3 |
+| Track miles / great-circle | 1.020 | 1.014 | 1.006 | 1.021 |
+| Fuel (relative model, kg per flight) | 1217 | 1207 | 1195 | 1209 |
+| Instructions incl. hand-offs (per flight) | 5.9 | 5.5 | 5.4 | 7.1 |
+| Learned brain: instructions from the net / from the shield | - | 2027 / 51 | 1998 / 56 | 3171 / 0 |
 
 Behind the shield both learned brains have no losses and give 97 % of the instructions themselves. B3 flies the shortest
-tracks, never holds and burns the least fuel (2 % less than B1), with miles-in-trail misses between B1 and B2. What did
+tracks, never holds and burns the least fuel (2 % less than B1), with as many miles-in-trail misses as B1 (12; B2 has 8). What did
 **not** work, reported on purpose:
 
 - *DAgger does not teach separation.* It made B2 better at its job (altitude at hand-off 98.1 % to 99.8 %, fewer shield
@@ -123,7 +128,7 @@ tracks, never holds and burns the least fuel (2 % less than B1), with miles-in-t
   1220 kg per flight).
 
 Earlier, building B2 also exposed a probe bug in all brains (the climb rate was extrapolated past FL250, where it drops from
-2000 to 1100 fpm); it is fixed and all tables include the fix.
+2000 to 1100 fpm); it is fixed and all tables include the fix, and the v0.2 hold fixes (below).
 
 **Center to gate (E5)**: every flight a Center brain hands off to the KSAN TRACON keeps its hand-off time, position,
 altitude and type and is flown on by the Phase 0 agents: Approach (TRACON), Tower, Ground, Ramp. Entering on the approach
@@ -137,15 +142,45 @@ descents into traffic inside the 3 NM radar minimum and stretches that change th
 | Center → gate, KSAN, seeds 0 to 9 | B0 traffic | B1 traffic | B2 traffic | B3 traffic |
 |---|---|---|---|---|
 | Arrivals handed off / landed and parked | 147 / 147 | 147 / 147 | 147 / 147 | 147 / 147 |
-| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 1 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | Validator rejections | 0 | 0 | 0 | 0 |
-| Path stretches Approach needed | 65 | 38 | 27 | 57 |
-| Closest pair on final | 4.14 NM | 4.15 NM | 3.86 NM | 4.21 NM |
+| Path stretches Approach needed | 60 | 39 | 27 | 57 |
+| Closest pair on final | 3.42 NM | 4.15 NM | 3.86 NM | 4.21 NM |
 
-Approach was tuned on seeds 0 to 4; seeds 5 to 9 were held out and are clean too. B1 traffic needs 40 % fewer stretches:
+Approach was tuned on seeds 0 to 4 (seeds 5 to 9 held out). With the v0.2 hold fixes in the Center, B0's hand-off times moved
+and seed 1 now has one loss in the TRACON: two arrivals (a B789 and a B738) were cleared down to 8,000 ft 8 s apart, and
+speed changes did not keep them apart (1.69 NM). It is an Approach weakness, open as a lesson in
+[facilities/SCT/lessons](facilities/SCT/lessons). B1 traffic needs 35 % fewer stretches than B0 traffic:
 the one brain already delivers a better-spaced flow. B3 is the exception among the planners: it never holds in the Center, so
 more of the spacing is left to Approach (57 stretches); its reward stops at the Center boundary, and pricing TRACON work is
 the obvious next term. Click a KSAN arrival on the en-route map to follow it to its stand.
+
+**ATM-Bench and oversight (v0.2)**: every brain flies the same fixed traffic on three tracks, and an **oversight agent**
+reads each run's event log. It logs near mid-air collisions (inside 500 ft both ways), losses of separation, hard-SUA
+infringements and close calls (kept 5 NM but came inside 6 NM below 1000 ft), and explains each from what was said to whom
+and when. A serious incident becomes a **regression scenario** every entrant must fly from then on and a **lesson** in the
+facility folder ([facilities/ZLA/lessons](facilities/ZLA/lessons)). It never changes a controller: fixes are proposed,
+must pass the benchmark, and are approved by a person. Tracks: *tactical*, 12 held-out samples of 60 flights in 90 min
+(seeds 1000 to 1011, never used for tuning or training); *stress*, 4 samples of 100 flights in 60 min (about 2.5 times the
+density); *regressions*. Rank: fewest safety events over all tracks, then fuel per flight. Full tables:
+[bench/LEADERBOARD.md](bench/LEADERBOARD.md); a new controller enters with `--entrant NAME=module:Class`.
+
+| ATM-Bench v0.2 | B3 | B2 | B1 | B0 | B2 alone (ablation) |
+|---|---|---|---|---|---|
+| Safety events, all tracks (NMAC + LoS + SUA) | 0 | 0 | 0 | 2 | 67 |
+| Close calls, tactical / stress | 4 / 7 | 5 / 3 | 7 / 3 | 13 / 19 | 20 / 16 |
+| Fuel, tactical / stress (kg per flight) | 1185 / 1261 | 1234 / 1319 | 1237 / 1329 | 1274 / 1435 | 1216 / 1298 |
+| Track / great-circle, tactical | 1.007 | 1.028 | 1.032 | 1.054 | 1.026 |
+| MIT violations, tactical | 15 | 14 | 8 | 6 | 13 |
+
+*What oversight found on its first run.* On traffic no brain had seen, B1 had 4 losses of separation, B2 2 and B0 2,
+while the 12 development seeds above showed none. Seven of the eight involved holding, and the oversight report pointed at
+the instruction before each: "resume own navigation". Two bugs in code every brain shares: two aircraft that were both
+holding were probed with one holding radius instead of two, and an aircraft was released from its hold at the planned time
+without a probe. Both are fixed (every hold exit is probed; it holds 30 s longer if leaving would conflict). After the fix
+B1, B2 and B3 have no safety events on any track or regression. B0 keeps one loss in the stress track (counted twice in the table: that sample is also a regression): its 5-minute probe let a
+climb start toward descending traffic. B0 is the untuned reference, so it is left as it is and the lesson stays open. B3 still
+ranks first, but holds tactical miles-in-trail worst (15 vs B1's 8): its reward stops at the Center boundary.
 
 Python 3.10+, standard library only (torch is needed only to retrain B2 / B3). Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
@@ -163,11 +198,16 @@ atmsim/b2.py           B2 learned brain: observation, action classes, plain-Pyth
 atmsim/b2_train.py     B2 training: cloning + DAgger (optional torch); weights committed as atmsim/b2_weights.json
 atmsim/b3.py           B3: RL fine-tune of B2 (same network, same shield); rollout sampler and per-flight cost
 atmsim/b3_train.py     B3 training: PPO (optional torch); weights committed as atmsim/b3_weights.json
+atmsim/oversight.py    oversight agent: incidents, likely causes, regression scenarios, lessons
+atmsim/bench.py        ATM-Bench runner, scoring, leaderboard (bench/results.json, bench/LEADERBOARD.md, web/bench.js)
+bench/                 benchmark room: results, leaderboard, regressions/*.json
+facilities/            one folder per facility (ZLA Center, SCT TRACON, SAN tower): what its agents must know, lessons
+AGENTS.md, */CONTEXT.md  map of the repository and one context file per room (Folder Method); CLAUDE.md points to AGENTS.md
 fetch_enroute.py       FAA open data + Natural Earth + OurAirports for one ARTCC
 run.py                 Phase 0 runner (synthetic arrivals, or --enroute: a Center run's hand-offs) -> runs/<name>/*
 web/                   static viewers: approach replay (index.html), en-route map (enroute.html)
 bridge_gev.py          optional: serve a run as aircraft.json for the Gods Eye View 3D globe
-docs/                  concept, research report (Persian)
+docs/                  concept and roadmap, research report (Persian)
 ```
 
 ### Known simplifications
@@ -198,7 +238,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 ### Hosted viewer
 
 `web/` is deployed as a static site on Vercel. The hosted pages are one chain: `python3 -m atmsim.ersim --seed 0`, then
-`python3 run.py --enroute runs/er_b1_s0`, then `cd web && vercel deploy --prod --yes`. Both files must come from the same seed.
+`python3 run.py --enroute runs/er_b1_s0`, then `python3 -m atmsim.bench`, then `cd web && vercel deploy --prod --yes`. The first two must come from the same seed.
 
 ## Contributing, citing, licence
 

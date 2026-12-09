@@ -14,7 +14,8 @@
     "AAL2333"
    ],
    "cause": "not_predicted",
-   "why": "the probe assumed a speed increase beyond the aircraft's speed at its level, then the resolver gave up on a pair already inside its buffer at t=0. Fixed: speed increases capped at gs_at(alt), no prediction buffer at t=0."
+   "why": "the probe assumed a speed increase beyond the aircraft's speed at its level, then the resolver gave up on a pair already inside its buffer at t=0. Fixed: speed increases capped at gs_at(alt), no prediction buffer at t=0.",
+   "status": "Fixed in 3afa6b8."
   }
  ]
 }

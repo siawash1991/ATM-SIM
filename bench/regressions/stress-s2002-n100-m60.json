@@ -14,7 +14,8 @@
     "DAL537"
    ],
    "cause": "instruction",
-   "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)"
+   "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   }
  ]
 }

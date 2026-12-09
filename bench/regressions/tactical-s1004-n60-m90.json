@@ -14,7 +14,8 @@
     "ASA1946"
    ],
    "cause": "not_predicted",
-   "why": "the probe did not predict it (prediction error: speed, climb or descent model)"
+   "why": "the probe did not predict it (prediction error: speed, climb or descent model)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   },
   {
    "by": "B2",
@@ -26,7 +27,8 @@
     "ASA1946"
    ],
    "cause": "instruction",
-   "why": "Shield said \"JBU1902, resume own navigation\" 80 s before (sector LAS-L)"
+   "why": "Shield said \"JBU1902, resume own navigation\" 80 s before (sector LAS-L)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   }
  ]
 }

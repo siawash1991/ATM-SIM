@@ -14,7 +14,8 @@
     "UAL939"
    ],
    "cause": "instruction",
-   "why": "Controller said \"UAL939, climb and maintain FL240\" 20 s before (sector PSP-L)"
+   "why": "Controller said \"UAL939, climb and maintain FL240\" 20 s before (sector PSP-L)",
+   "status": "Open: B0 is the untuned reference."
   },
   {
    "by": "B1",
@@ -26,7 +27,8 @@
     "SWA2687"
    ],
    "cause": "instruction",
-   "why": "Controller said \"SWA2687, resume own navigation\" 160 s before (sector PSP-L)"
+   "why": "Controller said \"SWA2687, resume own navigation\" 160 s before (sector PSP-L)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   },
   {
    "by": "B1",
@@ -38,7 +40,8 @@
     "UAL1285"
    ],
    "cause": "instruction",
-   "why": "Controller said \"SWA2436, resume own navigation\" 44 s before (sector LAS-L)"
+   "why": "Controller said \"SWA2436, resume own navigation\" 44 s before (sector LAS-L)",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   }
  ]
 }

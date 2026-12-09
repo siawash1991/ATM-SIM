@@ -14,7 +14,8 @@
     "ASA163"
    ],
    "cause": "fix_did_not_hold",
-   "why": "the probe predicted it and a fix was given, but the pair still came close"
+   "why": "the probe predicted it and a fix was given, but the pair still came close",
+   "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
   }
  ]
 }

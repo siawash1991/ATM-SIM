@@ -2811,7 +2811,8 @@
       "AAL521"
      ],
      "cause": "sua",
-     "why": "a shield-approved vector led into R-2508: the validator checked SUA only at the current level, not on the way back to the route. Fixed: VECTOR is checked over the band from current to cleared level, including the leg back."
+     "why": "a shield-approved vector led into R-2508: the validator checked SUA only at the current level, not on the way back to the route. Fixed: VECTOR is checked over the band from current to cleared level, including the leg back.",
+     "status": "Fixed in 3afa6b8."
     }
    ],
    "result": {
@@ -2838,7 +2839,8 @@
       "AAL2333"
      ],
      "cause": "not_predicted",
-     "why": "the probe assumed a speed increase beyond the aircraft's speed at its level, then the resolver gave up on a pair already inside its buffer at t=0. Fixed: speed increases capped at gs_at(alt), no prediction buffer at t=0."
+     "why": "the probe assumed a speed increase beyond the aircraft's speed at its level, then the resolver gave up on a pair already inside its buffer at t=0. Fixed: speed increases capped at gs_at(alt), no prediction buffer at t=0.",
+     "status": "Fixed in 3afa6b8."
     }
    ],
    "result": {
@@ -2865,7 +2867,8 @@
       "DAL537"
      ],
      "cause": "instruction",
-     "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)"
+     "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     }
    ],
    "result": {
@@ -2892,7 +2895,8 @@
       "UAL939"
      ],
      "cause": "instruction",
-     "why": "Controller said \"UAL939, climb and maintain FL240\" 20 s before (sector PSP-L)"
+     "why": "Controller said \"UAL939, climb and maintain FL240\" 20 s before (sector PSP-L)",
+     "status": "Open: B0 is the untuned reference."
     },
     {
      "by": "B1",
@@ -2904,7 +2908,8 @@
       "SWA2687"
      ],
      "cause": "instruction",
-     "why": "Controller said \"SWA2687, resume own navigation\" 160 s before (sector PSP-L)"
+     "why": "Controller said \"SWA2687, resume own navigation\" 160 s before (sector PSP-L)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     },
     {
      "by": "B1",
@@ -2916,7 +2921,8 @@
       "UAL1285"
      ],
      "cause": "instruction",
-     "why": "Controller said \"SWA2436, resume own navigation\" 44 s before (sector LAS-L)"
+     "why": "Controller said \"SWA2436, resume own navigation\" 44 s before (sector LAS-L)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     }
    ],
    "result": {
@@ -2943,7 +2949,8 @@
       "ASA1946"
      ],
      "cause": "not_predicted",
-     "why": "the probe did not predict it (prediction error: speed, climb or descent model)"
+     "why": "the probe did not predict it (prediction error: speed, climb or descent model)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     },
     {
      "by": "B2",
@@ -2955,7 +2962,8 @@
       "ASA1946"
      ],
      "cause": "instruction",
-     "why": "Shield said \"JBU1902, resume own navigation\" 80 s before (sector LAS-L)"
+     "why": "Shield said \"JBU1902, resume own navigation\" 80 s before (sector LAS-L)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     }
    ],
    "result": {
@@ -2982,7 +2990,8 @@
       "SWA1127"
      ],
      "cause": "instruction",
-     "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)"
+     "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     }
    ],
    "result": {
@@ -3009,7 +3018,8 @@
       "ASA163"
      ],
      "cause": "fix_did_not_hold",
-     "why": "the probe predicted it and a fix was given, but the pair still came close"
+     "why": "the probe predicted it and a fix was given, but the pair still came close",
+     "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
     }
    ],
    "result": {
