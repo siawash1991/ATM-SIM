@@ -40,7 +40,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 ## Status (2026-12-09)
 
 - v0.1.0 released (DOI 10.5281/zenodo.24906562): Phase 0, E1-E5, B0-B3.
-- v0.2 done (2026-12-09, not yet released on Zenodo): this folder layout, facility folders, oversight agent, ATM-Bench,
+- v0.2.0 released 2026-12-09 (DOI 10.5281/zenodo.25018144): this folder layout, facility folders, oversight agent, ATM-Bench,
   agent inspector on the web map, two hold fixes found by oversight. Open lessons: B0 climb into descending traffic
   (kept, B0 is the reference). SCT Approach: 0 losses in 3,228 Center-to-gate arrivals (60 seeds x 4 brains) after the
   speed probe, CLIMB, ILS gate and RESEQUENCE fixes.

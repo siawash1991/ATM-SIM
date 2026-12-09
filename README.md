@@ -267,7 +267,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991))
-- How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.1.0 is 10.5281/zenodo.24906563)
+- How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.2.0 is [10.5281/zenodo.25018144](https://doi.org/10.5281/zenodo.25018144), v0.1.0 is 10.5281/zenodo.24906563)
 - Code and docs: **Apache License 2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)).
 - Data is **not** in this repository; it is downloaded by scripts and keeps its own licence (OpenStreetMap is ODbL). Generated
   runs that contain OSM-derived geometry must carry OSM attribution. See [DATA.md](DATA.md).
