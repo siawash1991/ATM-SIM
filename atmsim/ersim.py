@@ -20,6 +20,7 @@ STRATUM = 24000           # sector split: FL240 and above = high sector
 DT = 4.0
 ROD = 2300.0              # idle descent rate, fpm
 HOLD_R = 4.0              # holding circle radius, NM
+SECTOR_SEEDS = {"ZLA": ("KLAX", "KLAS", "KSAN", "KPSP"), "ZOA": ("KSFO", "KSMF", "KFAT"), "ZAB": ("KPHX", "KTUS", "KABQ")}   # sector areas per Center
 # type: (wake cat, cruise ground speed kt, cruise fuel flow kg/h, ceiling ft)  -- rough public figures, relative use only
 TYPES = {"B738": ("M", 450, 2500, 41000), "A321": ("M", 450, 2600, 39000), "E175": ("M", 430, 1800, 41000), "B789": ("H", 485, 5600, 43000)}
 FUEL_K = {"C": 2.0, "R": 1.0, "D": 0.35, "H": 1.1}   # phase multipliers on cruise fuel flow (climb/cruise/descent/hold)
@@ -77,6 +78,11 @@ class ErSim:
         self.last_handoff = {}
         seeds = [a for a in ("KLAX", "KLAS", "KSAN", "KPSP") if a in er.airports]
         self.sector_seeds = {a: er.airports[a]["xy"] for a in seeds}
+        self.multi = len(er.ids) > 1                                 # a region of several Centers (v0.3); one Center behaves as before
+        if self.multi:
+            self.seeds_by = {c: {a: er.airports[a]["xy"] for a in SECTOR_SEEDS[c] if a in er.airports} for c in er.ids}
+            self.stats["center_handoffs"] = 0
+        self.supervisor = None                                       # optional: opens and closes sector positions with the traffic
         self.sua_box = [(s, min(p[0] for poly in s["polys"] for p in poly[0]), max(p[0] for poly in s["polys"] for p in poly[0]),
                          min(p[1] for poly in s["polys"] for p in poly[0]), max(p[1] for poly in s["polys"] for p in poly[0])) for s in er.sua if s["type"] in HARD_SUA]
 
@@ -102,8 +108,14 @@ class ErSim:
         self.log("spawn", cs=f.cs, actype=f.actype, orig=f.orig, dest=f.dest, alt=round(f.alt), rfl=f.rfl, sector=f.sector)
 
     def sector_of(self, f):
+        st = 'H' if f.alt >= STRATUM else 'L'
+        if self.multi:                                               # "ZOA:SFO-H": Center, area (nearest seed airport), stratum
+            prev = f.sector.split(":")[0] if f.sector else None
+            c = self.er.center_of((f.x, f.y), prev) or prev or min(self.er.ids, key=lambda i: min(math.dist(p, (f.x, f.y)) for p in self.seeds_by[i].values()))
+            name = min(self.seeds_by[c], key=lambda k: math.dist(self.seeds_by[c][k], (f.x, f.y)))
+            return f"{c}:{name[1:]}-{st}"
         name = min(self.sector_seeds, key=lambda k: math.dist(self.sector_seeds[k], (f.x, f.y))) if self.sector_seeds else "ZLA"
-        return f"{name[1:]}-{'H' if f.alt >= STRATUM else 'L'}"
+        return f"{name[1:]}-{st}"
 
     # ---------- instructions: validate (safety net) then apply ----------
     def validate(self, i):
@@ -183,7 +195,11 @@ class ErSim:
         elif vs == 0 and not f.at_cruise: f.s["level_climb_s"] += DT
         elif vs == 0 and f.descending and f.arr and f.alt > HANDOFF_ALT + 100: f.s["level_desc_s"] += DT
         sec = self.sector_of(f)
-        if sec != f.sector: self.stats["handoffs"] += 1; f.s["instr"] += 1; self.log("handoff", cs=f.cs, frm=f.sector, to=sec); f.sector = sec
+        if sec != f.sector:
+            self.stats["handoffs"] += 1; f.s["instr"] += 1; self.log("handoff", cs=f.cs, frm=f.sector, to=sec)
+            if self.multi and sec.split(":")[0] != f.sector.split(":")[0]: self.stats["center_handoffs"] += 1
+            if self.supervisor: self.supervisor.moved(f, f.sector, sec)
+            f.sector = sec
 
     def _finish(self, f):
         f.done = True; f.s["time_s"] = self.t - f.t0
@@ -652,6 +668,11 @@ PAIRS = [("KSFO", "KLAX", 3), ("KLAS", "KLAX", 3), ("KPHX", "KLAX", 3), ("KSFO",
          ("KLAX", "KLAS", 2), ("KSAN", "KLAS", 1), ("KLAX", "KPHX", 2), ("KSAN", "KPHX", 1), ("KLAX", "KSFO", 2), ("KSAN", "KSFO", 1),
          ("KSFO", "KLAS", 1), ("KLAS", "KSFO", 1)]
 AIRLINES = ["SWA", "UAL", "AAL", "DAL", "ASA", "SKW", "JBU", "NKS"]
+# v0.3, three Centers: departure TRACON to arrival TRACON for every pair (weights = relative daily frequency, rough)
+PAIRS_WEST = [(o, d, w) for a, b, w in [("KSFO", "KLAX", 3), ("KSFO", "KLAS", 2), ("KSFO", "KSAN", 2), ("KSFO", "KPHX", 2), ("KOAK", "KLAX", 1),
+              ("KOAK", "KLAS", 1), ("KSJC", "KLAX", 1), ("KSMF", "KLAX", 1), ("KSMF", "KSAN", 1), ("KLAX", "KLAS", 2), ("KLAX", "KPHX", 2),
+              ("KSAN", "KPHX", 1), ("KLAS", "KPHX", 1), ("KSAN", "KLAS", 1), ("KLAX", "KABQ", 1), ("KLAX", "KTUS", 1), ("KPHX", "KABQ", 1),
+              ("KOAK", "KPHX", 1)] for o, d in ((a, b), (b, a))]
 
 def clip(path, d0, d1):
     out, acc = [], 0.0
@@ -676,9 +697,10 @@ def span(er, path, orig, dest):
     ok = [d for d, p in samples if er.in_center(p) and math.dist(p, er.airports[orig]["xy"]) >= TRACON_NM and math.dist(p, er.airports[dest]["xy"]) >= TRACON_NM]
     return (ok[0], ok[-1]) if ok else None
 
-def scenario(er, seed=0, n=48, minutes=90):
+def scenario(er, seed=0, n=48, minutes=90, peak=False):
+    """Seeded traffic. peak=True: demand rises to a peak in the middle of the window and falls again (supervisor scenarios)."""
     rng, cache, out, last = random.Random(seed), {}, [], {}
-    pool = [(o, d) for o, d, w in PAIRS for _ in range(w) if o in er.airports and d in er.airports]
+    pool = [(o, d) for o, d, w in (PAIRS if len(er.ids) == 1 else PAIRS_WEST) for _ in range(w) if o in er.airports and d in er.airports]
     for k in range(n):
         o, d = rng.choice(pool)
         if (o, d) not in cache:
@@ -695,7 +717,7 @@ def scenario(er, seed=0, n=48, minutes=90):
         actype = rng.choice(["B738", "B738", "A321", "E175", "B789"])
         rfl = min(rfl, TYPES[actype][3] - 2000)
         start_inside = math.dist(path[0], er.airports[o]["xy"]) < TRACON_NM + 2
-        at = rng.uniform(0, minutes * 60)
+        at = rng.triangular(0, minutes * 60, minutes * 30) if peak else rng.uniform(0, minutes * 60)
         key = (o if start_inside else ("entry", o, d))
         at = max(at, last.get(key, -1e9) + 180); last[key] = at      # departures / entries no closer than 3 min
         cs = f"{rng.choice(AIRLINES)}{rng.randint(100, 2999)}"
@@ -705,9 +727,11 @@ def scenario(er, seed=0, n=48, minutes=90):
     return sorted(out, key=lambda s: s["at"])
 
 
-def run(er=None, brain=None, seed=0, n=48, minutes=90, max_t=4 * 3600):
+def run(er=None, brain=None, seed=0, n=48, minutes=90, max_t=4 * 3600, peak=False, supervisor=False):
     er = er or EnRoute("ZLA"); sim = ErSim(er, seed); sim.brain = brain or B0()
-    for s in scenario(er, seed, n, minutes): sim.add(s)
+    if supervisor: sim.supervisor = Supervisor(sim)
+    for s in scenario(er, seed, n, minutes, peak): sim.add(s)
+    max_t = max(max_t, minutes * 60 + 3 * 3600)
     while not sim.finished() and sim.t < max_t: sim.step()
     return sim
 

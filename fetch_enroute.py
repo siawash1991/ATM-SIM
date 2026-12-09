@@ -36,7 +36,7 @@ def save(name, feats):
 # 1) all ARTCC boundaries (context) and the bbox of ours, padded 1 deg
 arts = query("Boundary_Airspace", "TYPE_CODE='ARTCC'", "IDENT,NAME,LOCAL_TYPE", simplify=0.01)
 save("artcc", arts)
-pts = [c for f in arts if f["properties"]["IDENT"] == ARTCC for ring in f["geometry"]["coordinates"] for c in (ring if isinstance(ring[0][0], float) else ring[0])]
+pts = [c for f in arts if f["properties"]["IDENT"] == ARTCC for ring in f["geometry"]["coordinates"] for c in (ring if isinstance(ring[0][0], (int, float)) else ring[0])]
 bbox = (min(p[0] for p in pts) - 1, min(p[1] for p in pts) - 1, max(p[0] for p in pts) + 1, max(p[1] for p in pts) + 1)
 
 # 2) airways, fixes, navaids, special use airspace inside the bbox

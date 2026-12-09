@@ -1,6 +1,6 @@
-"""En-route world for one ARTCC built from FAA open data (see fetch_enroute.py).
-Frame: azimuthal-equidistant projection around the ARTCC centre, x east / y north in nautical miles
-(distances from the centre are exact; elsewhere error is well under 1% inside one Center)."""
+"""En-route world for one ARTCC, or a region of several, built from FAA open data (see fetch_enroute.py).
+Frame: azimuthal-equidistant projection around the centre of the Center(s), x east / y north in nautical miles
+(distances from the centre are exact; elsewhere scale error is under 0.3% within 400 NM)."""
 import heapq, json, math
 from collections import defaultdict
 from pathlib import Path
@@ -9,6 +9,7 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 HARD_SUA = ("R", "W", "P")   # restricted, warning, prohibited: hard obstacles, always active.
 # ponytail: MOAs / alert areas are advisory for IFR here (real rule: IFR may transit an active MOA only with separation).
 R_NM = 3440.065
+REGIONS = {"WEST": ("ZLA", "ZOA", "ZAB")}   # v0.3: Los Angeles, Oakland and Albuquerque Centers in one world
 
 def _alt(val, uom, code):
     """FAA SUA altitude -> feet MSL. ponytail: AGL/SFC limits treated as MSL (terrain ignored)."""
@@ -48,13 +49,24 @@ def length(path): return sum(math.dist(p, q) for p, q in zip(path, path[1:]))
 
 class EnRoute:
     def __init__(self, artcc="ZLA"):
-        L = lambda n: json.loads((DATA / f"{artcc}_{n}.geojson").read_text())["features"]
-        self.artcc, arts = artcc, L("artcc")
-        own = [f for f in arts if f["properties"]["IDENT"] == artcc and f["properties"]["LOCAL_TYPE"] == "ARTCC_H"][0]
-        ring = own["geometry"]["coordinates"][0]
+        ids = REGIONS.get(artcc, (artcc,)); multi = len(ids) > 1
+        def L(n):                                                   # a region: every Center's file, duplicates (bboxes overlap) dropped
+            feats = [f for a in ids for f in json.loads((DATA / f"{a}_{n}.geojson").read_text())["features"]]
+            if not multi: return feats
+            seen, out = set(), []
+            for f in feats:
+                k = json.dumps(f["properties"], sort_keys=True) + json.dumps(f["geometry"]["coordinates"][:2] if f["geometry"] else None)
+                if k not in seen: seen.add(k); out.append(f)
+            return out
+        self.artcc, self.ids = artcc, ids
+        arts = json.loads((DATA / f"{ids[0]}_artcc.geojson").read_text())["features"]   # every file holds all ARTCC outlines
+        owns = {i: [f for f in arts if f["properties"]["IDENT"] == i and f["properties"]["LOCAL_TYPE"] == "ARTCC_H"][0] for i in ids}
+        outer = lambda g: g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0]
+        ring = [c for o in owns.values() for c in outer(o["geometry"])]
         self.lat0 = sum(c[1] for c in ring) / len(ring); self.lon0 = sum(c[0] for c in ring) / len(ring)
         P = self.polys
-        self.boundary = P(own["geometry"])[0]                       # high-altitude Center boundary
+        self.bounds = {i: P(o["geometry"])[0] for i, o in owns.items()}   # high-altitude Center boundaries
+        self.boundary = self.bounds[ids[0]]
         self.neighbours = {f["properties"]["IDENT"]: P(f["geometry"]) for f in arts if f["properties"]["LOCAL_TYPE"] == "ARTCC_H"}
         self.states = {f["properties"]["postal"]: P(f["geometry"]) for f in L("states")}
         self.sua = [dict(name=f["properties"]["NAME"], type=f["properties"]["TYPE_CODE"], polys=P(f["geometry"]),
@@ -65,7 +77,7 @@ class EnRoute:
         for f in L("fixes") + L("navaids"): self.points[f["properties"]["IDENT"]] = self.xy(*f["geometry"]["coordinates"][:2])
         names = {(round(p[0], 1), round(p[1], 1)): k for k, p in self.points.items()}
         self.airports = {a["ident"]: dict(a, xy=self.xy(float(a["longitude_deg"]), float(a["latitude_deg"])))
-                         for a in json.loads((DATA / f"{artcc}_airports.json").read_text())}
+                         for i in ids for a in json.loads((DATA / f"{i}_airports.json").read_text())}
         # airway graph: segments share exact endpoint coordinates at fixes
         self.node, self.adj, self.airways = {}, defaultdict(list), []
         for f in L("routes"):
@@ -91,7 +103,13 @@ class EnRoute:
         parts = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
         return [[[self.xy(*c[:2]) for c in ring] for ring in poly] for poly in parts]
 
-    def in_center(self, p): return inside(p, self.boundary)
+    def in_center(self, p): return inside(p, self.boundary) if len(self.ids) == 1 else self.center_of(p) is not None
+
+    def center_of(self, p, hint=None):
+        """Which of this world's Centers owns point p (None: outside all). hint = the Center to test first."""
+        for i in ([hint] if hint in self.bounds else []) + [i for i in self.ids if i != hint]:
+            if inside(p, self.bounds[i]): return i
+        return None
 
     def sua_hits(self, path, alt_ft, alt_hi=None):
         """Names of hard SUA areas a path passes through at alt_ft (or anywhere in the band alt_ft..alt_hi).
@@ -180,7 +198,7 @@ def export_web(w, cmp, out):
     """Write the map + comparison as window.ENROUTE for web/enroute.html (coordinates in NM, 0.1 NM precision)."""
     R = lambda pts: [[round(p[0], 1), round(p[1], 1)] for p in pts]
     P = lambda polys: [[R(r) for r in poly] for poly in polys]
-    d = dict(artcc=w.artcc, boundary=P([w.boundary]),
+    d = dict(artcc=w.artcc, owned=list(w.ids), boundary=[r for i in w.ids for r in P([w.bounds[i]])],
              centers={k: P(v) for k, v in w.neighbours.items()},
              states={k: P(v) for k, v in w.states.items()},
              airways=[[n, lv, R(pts)] for n, lv, pts in w.airways],
@@ -191,10 +209,12 @@ def export_web(w, cmp, out):
     Path(out).write_text("window.ENROUTE=" + json.dumps(d, separators=(",", ":")) + ";\n")
 
 if __name__ == "__main__":
-    w = EnRoute("ZLA")
-    print(f"ZLA: {len(w.node)} airway nodes, {len(w.airways)} segments, {len(w.sua)} SUA, {len(w.airports)} airports")
+    import sys
+    region = sys.argv[1] if len(sys.argv) > 1 else "ZLA"
+    w = EnRoute(region)
+    print(f"{region}: {len(w.node)} airway nodes, {len(w.airways)} segments, {len(w.sua)} SUA, {len(w.airports)} airports")
     for c in compare(w, PAIRS):
         extra = c["airway_nm"] - c["direct_nm"] if c["airway_nm"] else None
         print(f'{c["orig"]}->{c["dest"]}: direct {c["direct_nm"]} NM, SUA-free direct {c["free_nm"]} NM, airways {c["airway_nm"]} NM (+{extra:.0f}) via {"-".join(c["airways"])}; '
               f'SUA at FL350 direct={c["direct_sua"]} airway={c["airway_sua"]}')
-    export_web(w, compare(w, PAIRS), Path(__file__).resolve().parent.parent / "web" / "enroute.js")
+    export_web(w, compare(w, PAIRS), Path(__file__).resolve().parent.parent / "web" / ("enroute.js" if region == "ZLA" else f"enroute_{region.lower()}.js"))
