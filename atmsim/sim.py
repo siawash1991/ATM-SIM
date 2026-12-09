@@ -127,6 +127,10 @@ class Sim:
             new = [tuple(q) for q in p["nav"]]
             L = lambda pts: sum(math.dist(a, b) for a, b in zip([(f.x, f.y)] + pts, pts))
             if f.ils or not f.nav or math.dist(new[-1], self.faf) > 1 or not 0 < L(new) - L(f.nav) <= 20 * NM: return "BAD_STRETCH"
+        if t == "RESEQUENCE":                               # vectors out and back behind traffic: same FAF, at most 45 NM extra
+            new = [tuple(q) for q in p["nav"]]
+            L = lambda pts: sum(math.dist(a, b) for a, b in zip([(f.x, f.y)] + pts, pts))
+            if f.ils or math.dist(new[-1], self.faf) > 1 or not 0 < L(new) - L(f.nav or [self.faf]) <= 45 * NM: return "BAD_RESEQUENCE"
         if t == "CLEARED_ILS" and not (p["rwy"] == self.rwy and 0 < d < 25 * NM): return "ILS_NOT_POSSIBLE"
         if t == "CLEARED_TO_LAND":
             if not f.ils or p["rwy"] != self.rwy or d > 12 * NM: return "NOT_ESTABLISHED"
@@ -178,6 +182,7 @@ class Sim:
             self._switch(f, "APP", ph.checkin("APP", f.call, ga=True))
         elif t == "PARK": f.flags.add("park")
         elif t == "STRETCH": f.nav = [tuple(q) for q in p["nav"]]; self.stats["stretches"] += 1
+        elif t == "RESEQUENCE": f.nav = [tuple(q) for q in p["nav"]]; self.stats["resequences"] += 1; self.log("resequence", cs=f.cs)
         elif t == "TAXI": f.route, f.mode, f.stand = list(p["route"][1:]), "TAXI", p["stand"]
         elif t == "CONTACT":
             s, _ = self.rw.along((f.x, f.y))

@@ -19,11 +19,13 @@
   their assigned speed. A speed change is said only if it creates no new conflict inside 3.5 NM (speeding up: with anyone;
   slowing down: with traffic ahead), and a follower never closes on converging traffic ahead.
 - A predicted conflict that speed cannot solve: the later aircraft in the sequence gets 1,000 ft above (`CLIMB`).
-- ILS clearance only with wake minimum + 1 NM to the aircraft ahead and behind on the localizer.
+- ILS clearance only with wake minimum + 1 NM to the aircraft ahead and behind on the localizer. Refused, with no route
+  left: vectors out and back (`RESEQUENCE`: 5 NM beside the final, outbound, back onto the centreline behind the traffic),
+  probed before it is said; the landing order is then decided again.
 
 ## Validator
 
-- Refuses descents (and climbs) into traffic inside the 3 NM radar minimum, stretches that change the FAF or add more than 20 NM,
+- Refuses resequences that change the FAF or add more than 45 NM; refuses descents (and climbs) into traffic inside the 3 NM radar minimum, stretches that change the FAF or add more than 20 NM,
   speeds outside 140-250 kt, and approach clearances that break wake spacing.
 - Wake minima: ICAO legacy values (H-H 4, H-M 5, H-L 6, M-L 5 NM, otherwise 3 NM). Unverified against Doc 4444 / JO 7110.126.
 

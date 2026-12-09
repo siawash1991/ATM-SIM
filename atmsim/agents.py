@@ -72,7 +72,7 @@ class Tower:
 
 class Approach:
     role = "APP"
-    def __init__(self): self.stretched, self.seq, self.cleared = {}, {}, {}
+    def __init__(self): self.stretched, self.seq, self.cleared, self.reseq = {}, {}, {}, {}
 
     @staticmethod
     def stretches(f, need_nm, rw):
@@ -92,6 +92,25 @@ class Approach:
                 out.append(dict(kind="vector", hdg=round(math.degrees(math.atan2(d[0] - p[0], d[1] - p[1])) % 360), nav=[list(d)] + [list(v) for v in nav]))
         L = lambda pts: sum(math.dist(a, b) for a, b in zip([(f["x"], f["y"])] + pts, pts))
         return [c for c in out if 0 < L([tuple(q) for q in c["nav"]]) - L(nav) <= 20 * NM]   # = validator rule
+
+    @staticmethod
+    def resequences(f, need_nm, rw, faf):
+        """Vectors out and back when there is no room on final: turn out to 5 NM beside the centreline, fly outbound to D,
+        turn back onto the centreline 4 NM inside D, then the FAF. D grows until the extra track covers need_nm; both sides."""
+        x, y, d = f["x"], f["y"], max(f["d_nm"], 3.0)
+        off = lambda s_nm, o: (rw.point(-s_nm * NM)[0] - rw.dir[1] * o * NM, rw.point(-s_nm * NM)[1] + rw.dir[0] * o * NM)
+        L = lambda pts: sum(math.dist(a, b) for a, b in zip([(x, y)] + pts, pts)) / NM
+        base = L([tuple(faf)] if not f["nav"] else [tuple(q) for q in f["nav"]])
+        side0 = 1 if f["ct_nm"] >= 0 else -1                      # turn out on the side it is already on first
+        out = []
+        for D in (d + 4, d + 7, d + 10, d + 14):
+            for side in (side0, -side0):
+                nav = [off(d + 2, 5 * side), off(D, 5 * side), rw.point(-(D - 4) * NM), tuple(faf)]
+                if L(nav) - base >= need_nm:
+                    h = round(math.degrees(math.atan2(nav[0][0] - x, nav[0][1] - y)) % 360)
+                    turn = "left" if (h - f["hdg"] + 540) % 360 - 180 < 0 else "right"
+                    out.append(dict(nav=[list(q) for q in nav], hdg=h, turn=turn))
+        return out
 
     @staticmethod
     def pos(g, t, nav=None, alt=None, spd=None):
@@ -171,6 +190,15 @@ class Approach:
             ahead = [g for g in air if g is not f and 0 < (g["d_nm"] if g["ils"] else g["togo_nm"]) < d]     # joining the localizer cuts any stretch short:
             spaced = all(d - (g["d_nm"] if g["ils"] else g["togo_nm"]) >= wake_min(g["cat"], f["cat"]) + 1.0 for g in ahead) and \
                 all(g["d_nm"] - d >= wake_min(f["cat"], g["cat"]) + 1.0 for g in air if g is not f and g["ils"] and g["d_nm"] >= d)   # clear only with the spacing there, ahead and behind
+            if not f["ils"] and not spaced and f["legs"] <= 1 and 0 < d <= 14 and t - self.reseq.get(cs, -1e9) > 180:
+                # the ILS was refused for lack of spacing and no route is left to absorb it: vectors out and back, behind the traffic
+                short = [wake_min(g["cat"], f["cat"]) + 1.0 - (d - (g["d_nm"] if g["ils"] else g["togo_nm"])) for g in ahead] + \
+                        [g["d_nm"] - d + wake_min(g["cat"], f["cat"]) + 1.0 for g in air if g is not f and g["ils"] and g["d_nm"] >= d]
+                rs = next((c for c in self.resequences(f, max(short) + 2.0, rw, rw.point(-7 * NM))   # FAF: 7 NM final (= Sim.faf)
+                           if not self.conflict(f, air, nav=[tuple(q) for q in c["nav"]], sep_nm=3.5)), None)
+                if rs:
+                    self.reseq[cs] = t; self.seq.pop((cs, "go_around" in f["flags"]), None)   # landing order is decided again
+                    out.append(Instr("RESEQUENCE", cs, "APP", dict(rs, rwy=obs["rwy"]))); continue
             if not f["ils"] and spaced and 0 < d <= 14 and ("go_around" not in f["flags"] or d >= 8) and abs(f["ct_nm"]) <= 6 and abs((f["hdg"] - rw.heading + 540) % 360 - 180) < 60:
                 out.append(Instr("CLEARED_ILS", cs, "APP", {"rwy": obs["rwy"]})); continue
             if f["ils"] and d <= 9: out.append(Instr("CONTACT", cs, "APP", {"to": "TWR", "freq": w.freqs.get("TWR")}))

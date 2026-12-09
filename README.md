@@ -142,13 +142,13 @@ descents into traffic inside the 3 NM radar minimum and stretches that change th
 | Center → gate, KSAN, seeds 0 to 9 | B0 traffic | B1 traffic | B2 traffic | B3 traffic |
 |---|---|---|---|---|
 | Arrivals handed off / landed and parked | 147 / 147 | 147 / 147 | 147 / 147 | 147 / 147 |
-| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 0 / 0 / 0 | 0 / 0 / 0 | 1 / 0 / 0 | 0 / 0 / 0 |
+| Losses of separation / wake-spacing losses / go-arounds in the TRACON | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
 | Validator rejections | 0 | 0 | 0 | 0 |
 | Path stretches Approach needed | 42 | 45 | 28 | 51 |
 | Closest pair on final | 4.37 NM | 4.19 NM | 3.79 NM | 4.15 NM |
 
-Approach was tuned on seeds 0 to 4 and looked clean on 0 to 9. It was not robust: rerunning the chain on 30 more seeds
-showed 10 losses of separation, 5 wake-spacing losses and 3 go-arounds in about 2,200 arrivals. Three causes, all fixed in
+Approach was tuned on seeds 0 to 4 and looked clean on 0 to 9. It was not robust: rerunning the chain on 50 more seeds
+showed 19 losses of separation, 9 wake-spacing losses and 5 go-arounds in about 3,200 arrivals. Three causes, all fixed in
 `atmsim/agents.py` / `atmsim/sim.py`: (1) speed changes were never probed, and the probe assumed current speeds, so a leader
 slowed into a crossing follower and stretched traffic sped up toward aircraft only 5 NM away; now every speed change is probed
 at assigned speeds (speeding up against everyone, slowing down against traffic ahead) and a follower never flies faster than
@@ -159,15 +159,20 @@ front of traffic already on the localizer; now it is given only with wake minimu
 The flight model also let a fast aircraft orbit a waypoint inside its turn radius forever; a waypoint behind it and inside
 two turn radii now counts as passed.
 
-| Center → gate, 4 brains x 40 seeds (2,188 arrivals) | Before | After |
-|---|---|---|
-| Losses of separation / wake-spacing losses / go-arounds | 10 / 5 / 3 | 2 / 0 / 0 |
-| Closest pair on final | 1.72 NM | 3.73 NM |
-| Arrivals that never landed | 0 | 2 |
+Approach also had no way to resequence: an arrival refused the ILS for lack of spacing, with no route left, flew on and never
+landed. It now gets vectors out and back (`RESEQUENCE`: turn out to 5 NM beside the final, outbound, back onto the
+centreline behind the traffic; validated: same FAF, at most 45 NM extra; probed before it is said).
 
-Seeds 20 to 39 were never looked at while fixing (before 3 / 2 / 3, after 1 / 0 / 0). Still open
-([facilities/SCT/lessons](facilities/SCT/lessons)): 2 losses, and 2 arrivals that were refused the ILS for lack of spacing
-and had no other instruction, so they flew on and did not land; Approach needs a way to resequence (a vector away and back).
+| Center → gate, 4 brains x 60 seeds (3,228 arrivals) | Before | After |
+|---|---|---|
+| Losses of separation / wake-spacing losses / go-arounds | 19 / 9 / 5 | 0 / 0 / 0 |
+| Arrivals landed and parked | 3,228 | 3,228 |
+| Closest pair on final | 1.72 NM | 3.67 NM |
+| Path stretches / resequences | 671 / - | 733 / 8 |
+
+Seeds 0 to 19 were used while fixing, 20 to 39 to check the first fixes, and 40 to 59 only once, at the end (before
+9 / 4 / 2 in 1,040 arrivals, after 0 / 0 / 0). The price is 9 % more path stretches.
+
 On seeds 0 to 9 B2 traffic needs the fewest stretches (28; B0 42, B1 45, B3 51). Before this fix B1 traffic needed far fewer
 than B0's (39 vs 60); with a sounder Approach that gap is gone, so part of it was Approach's own weakness, not a better flow from
 the Center. B3 needs the most: it never holds in the Center, so more of the spacing is left to Approach; its reward stops at

@@ -19,6 +19,7 @@ def render(i, call):
         "TAXI": lambda: f"{call}, taxi to stand {p['ref']} via {', '.join(p['names'])}.",
         "PARK": lambda: f"{call}, continue to stand {p['ref']}, follow the marshaller.",
         "STRETCH": lambda: f"{call}, extend downwind, I'll call your base." if p["kind"] == "downwind" else f"{call}, turn heading {p['hdg']:03d} for sequencing.",
+        "RESEQUENCE": lambda: f"{call}, turn {p['turn']} heading {p['hdg']:03d}, vectors for resequencing, expect ILS runway {p['rwy']}.",
     }[t]()
 
 def readback(i, call):
@@ -35,6 +36,7 @@ def readback(i, call):
         "TAXI": lambda: f"Taxi to stand {p['ref']} via {', '.join(p['names'])}, {call}.",
         "PARK": lambda: f"Stand {p['ref']}, {call}.",
         "STRETCH": lambda: f"Extend downwind, {call}." if p["kind"] == "downwind" else f"Heading {p['hdg']:03d}, {call}.",
+        "RESEQUENCE": lambda: f"{p['turn'].capitalize()} heading {p['hdg']:03d}, vectors for resequencing, {call}.",
     }[t]()
 
 def checkin(to, call, **k):
