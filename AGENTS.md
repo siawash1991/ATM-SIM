@@ -47,7 +47,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
   agent inspector on the web map, two hold fixes found by oversight. Open lessons: B0 climb into descending traffic
   (kept, B0 is the reference). SCT Approach: 0 losses in 3,228 Center-to-gate arrivals (60 seeds x 4 brains) after the
   speed probe, CLIMB, ILS gate and RESEQUENCE fixes.
-- v0.3.0 released 2026-12-10: three Centers in one world (WEST: ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor,
+- v0.3.0 released 2026-12-10 (DOI 10.5281/zenodo.25039843): three Centers in one world (WEST: ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor,
   OpenAP fuel table, west benchmark track (B1-B3 0 safety events). Open: synthetic sectors overload at the peak, no LOAs.
 - Next: real traffic replayed from ADS-B with a delay (v0.4, needs download approval); all CONUS Centers (v0.5);
   language-model layer (flow manager, radio SLM) (v0.6). See `docs/concept.md`.
