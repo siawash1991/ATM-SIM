@@ -38,5 +38,15 @@ class Conus(unittest.TestCase):
                 self.assertEqual([g.cs for g in got], [g.cs for g in act if g in got])   # same order as active()
 
 
+class Meet(unittest.TestCase):
+    def test_between_samples(self):
+        from atmsim.ersim import meet
+        o = (0.0, 0.0, 0.0)
+        self.assertTrue(meet(o, (3.73, 0, -1137), o, (6.06, 0, -720), 6.0))     # B1 regression s1: inside 6 NM / 1000 ft only in between
+        self.assertFalse(meet(o, (10, 0, 0), o, (12, 0, 0), 5.0))              # opening, never inside
+        self.assertFalse(meet(o, (1, 0, 3000), o, (1, 0, 2000), 5.0))          # close laterally, never within 1000 ft
+        self.assertTrue(meet(o, (-5, 1, 0), o, (5, 1, 0), 2.0))                # passes through between the ends
+
+
 if __name__ == "__main__":
     unittest.main()

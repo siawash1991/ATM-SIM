@@ -38,7 +38,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
 </style>
 </head>
 <body>
-<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="enroute.html?r=real">Real traffic →</a><a href="index.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
+<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="enroute.html?r=real">Real traffic →</a><a href="enroute.html?r=us">All 20 US Centers →</a><a href="index.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
 <div class="wrap">
   <canvas id="map"></canvas>
   <aside>
@@ -57,11 +57,11 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
       fuel flow by aircraft type, altitude, true airspeed and phase (climb, level, idle descent), at one reference mass per
       type, no wind. CO₂ = 3.16 kg per kg of fuel. The figure compares brains in this simulator; it is an estimate, not a
       claim about real flights. Source: <a href="https://github.com/siawash1991/ATM-SIM/blob/main/atmsim/fuel.py">atmsim/fuel.py</a>.
-      <span id="realnote" hidden><br><br>Real traffic: every airliner that crossed the three Centers on 9 December 2026, 14:00 to 17:00
-      UTC, from <a href="https://adsb.lol">adsb.lol</a> ADS-B history (ODbL). Each brain flies the same flights from their real
+      <span id="realnote" hidden><br><br>Real traffic: every airliner that crossed <span id="rwhere">the three Centers</span> on <span id="rwhen">9 December 2026, 14:00 to 17:00
+      UTC</span>, from <a href="https://adsb.lol">adsb.lol</a> ADS-B history (ODbL). Each brain flies the same flights from their real
       entry time and point along their real route (simplified to 2 NM); REAL is the flights as really flown, with fuel from the
       same table. Restricted areas that real flights crossed are taken as inactive that day. The sim's climb is slower than a real
-      jet's, so sim vs REAL is mostly a model gap (about +3 % for B3); brain vs brain on the same flights is the fair comparison.
+      jet's, so sim vs REAL is mostly a model gap<span id="rgap"></span>; brain vs brain on the same flights is the fair comparison.
       Source: <a href="https://github.com/siawash1991/ATM-SIM/blob/main/atmsim/adsb.py">atmsim/adsb.py</a>.</span></details>
       <h2>Agents · click one to see its traffic, reasoning and instructions</h2>
       <div id="agents" class="chips" role="group" aria-label="Controller and oversight agents"></div>
@@ -89,13 +89,14 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
   </aside>
 </div>
 <script>
-const Q = new URLSearchParams(location.search).get("r"), REAL = Q === "real";   // ?r=west: three Centers (v0.3); ?r=real: real traffic (v0.4)
-const REGION = Q === "west" || REAL ? "west" : "";
-document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REAL ? "_real" : REGION && "_" + REGION}.js"><\/script>`);
+const Q = new URLSearchParams(location.search).get("r"), US = Q === "us", REAL = Q === "real" || US;   // ?r=west: three Centers (v0.3); ?r=real: real traffic (v0.4); ?r=us: all 20 Centers (v0.5)
+const REGION = US ? "conus" : Q === "west" || REAL ? "west" : "";
+document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REAL ? "_real" + (US ? "_conus" : "") : REGION && "_" + REGION}.js"><\/script>`);
 </script>
 <script>
 if (REAL) document.getElementById("realnote").hidden = false;
-if (REGION) { document.getElementById("ttl").textContent = REAL ? "ATM-SIM · Real traffic (ADS-B) in the Oakland, Los Angeles and Albuquerque Centers" : "ATM-SIM · West: Oakland, Los Angeles and Albuquerque Centers"; const r = document.getElementById("reg"); r.href = "enroute.html"; r.textContent = "Los Angeles Center only →"; document.title = REAL ? "ATM-SIM Real traffic" : "ATM-SIM En-route (West)"; }
+if (US) document.getElementById("rwhere").textContent = "the 20 Centers of the lower 48";
+if (REGION) { document.getElementById("ttl").textContent = US ? "ATM-SIM · Real traffic (ADS-B) over the lower 48: all 20 US Centers" : REAL ? "ATM-SIM · Real traffic (ADS-B) in the Oakland, Los Angeles and Albuquerque Centers" : "ATM-SIM · West: Oakland, Los Angeles and Albuquerque Centers"; const r = document.getElementById("reg"); r.href = "enroute.html"; r.textContent = "Los Angeles Center only →"; document.title = REAL ? "ATM-SIM Real traffic" : "ATM-SIM En-route (West)"; }
 const E = window.ENROUTE, cv = document.getElementById("map"), cx = cv.getContext("2d");
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const on = {}; document.querySelectorAll("[data-l]").forEach(b => { on[b.dataset.l] = b.checked; b.onchange = () => { on[b.dataset.l] = b.checked; draw(); }; });
@@ -141,6 +142,9 @@ function draw() {
 // ---------- traffic replay (window.ERRUNS from atmsim/ersim.py: one run per brain, same traffic) ----------
 const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1, DAgger) + safety shield", B3: "B2 fine-tuned by reinforcement learning + safety shield", REAL: "as really flown: real controllers, from ADS-B" };
 let R = RUNS && (RUNS.REAL || RUNS.B1 || RUNS[Object.keys(RUNS).pop()]);
+if (RUNS && RUNS.REAL) { const m = RUNS.REAL.metrics, h = s => String(Math.floor(s / 3600) % 24).padStart(2, "0") + ":00";   // the window this file holds (3 h)
+  document.getElementById("rwhen").textContent = `${m.day}, ${h(m.start_s)} to ${h(m.start_s + 3 * 3600)} UTC`;
+  if (RUNS.B3) { const g = 100 * (RUNS.B3.metrics.fuel_t / m.fuel_t - 1); document.getElementById("rgap").textContent = ` (${g >= 0 ? "+" : ""}${g.toFixed(1)} % for B3 here)`; } }
 const PH = { C: "#15803d", R: null, D: "#c2410c", H: null };
 let T = 0, playing = false, last = 0, pick = null, agent = null;
 // v0.3 positions: which open position (supervisor) a base sector belongs to at a time
@@ -185,7 +189,12 @@ if (R) {
     feed.innerHTML = evs.filter(e => e.type !== "think").map(e => `<div class="${e.type === "separation_loss" || e.type === "nmac" ? "H" : e.type === "close_call" ? "D" : ""}">${tfmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
       e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="index.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ${REGION ? "the region" : "ZLA"}` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
   }
-  const SECT = { LAX: "Los Angeles", LAS: "Las Vegas", SAN: "San Diego", PSP: "Palm Springs", SFO: "San Francisco", SMF: "Sacramento", FAT: "Fresno", PHX: "Phoenix", TUS: "Tucson", ABQ: "Albuquerque" }, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const SECT = { LAX: "Los Angeles", LAS: "Las Vegas", SAN: "San Diego", PSP: "Palm Springs", SFO: "San Francisco", SMF: "Sacramento", FAT: "Fresno", PHX: "Phoenix", TUS: "Tucson", ABQ: "Albuquerque",
+    SEA: "Seattle", PDX: "Portland (Oregon)", GEG: "Spokane", SLC: "Salt Lake City", BOI: "Boise", DEN: "Denver", COS: "Colorado Springs", MSP: "Minneapolis", OMA: "Omaha", DSM: "Des Moines",
+    MCI: "Kansas City", STL: "St. Louis", TUL: "Tulsa", DFW: "Dallas-Fort Worth", OKC: "Oklahoma City", IAH: "Houston", SAT: "San Antonio", MSY: "New Orleans", MEM: "Memphis", BNA: "Nashville",
+    IND: "Indianapolis", CVG: "Cincinnati", CMH: "Columbus", ORD: "Chicago", MKE: "Milwaukee", GRR: "Grand Rapids", DTW: "Detroit", CLE: "Cleveland", PIT: "Pittsburgh", BUF: "Buffalo",
+    ATL: "Atlanta", CLT: "Charlotte", BHM: "Birmingham", JAX: "Jacksonville", TPA: "Tampa", CHS: "Charleston", MIA: "Miami", MCO: "Orlando", RSW: "Fort Myers", IAD: "Washington Dulles",
+    PHL: "Philadelphia", RDU: "Raleigh-Durham", ORF: "Norfolk", JFK: "New York JFK", EWR: "Newark", BOS: "Boston", ALB: "Albany", PWM: "Portland (Maine)" }, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const SEV = { A: "near mid-air collision", B: "loss of separation / SUA", C: "close call", D: "no clean fix / refused" };
   function endT() { const e = r => r.frames[r.frames.length - 1][0]; return Math.max(e(R), R.fuel && RUNS.B0 ? e(RUNS.B0) : 0); }   // until B0 lands its last flight, so the counter reaches the full saving
   function fuelAt(r, t) { const c = r.fuel, st = c.length > 1 ? c[1][0] - c[0][0] : 20; return c[Math.max(0, Math.min(c.length - 1, Math.floor((t - c[0][0]) / st)))][1]; }
