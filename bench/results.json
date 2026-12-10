@@ -1,7 +1,7 @@
 {
  "version": "0.3",
  "date": "2026-12-10",
- "minutes": 16.4,
+ "minutes": 12.2,
  "tracks": {
   "tactical": {
    "seeds": [
@@ -267,7 +267,7 @@
     "no_fix": 1,
     "rejections": 0,
     "mit_violations": 13,
-    "arrival_alt_ok": 98.3,
+    "arrival_alt_ok": 98.0,
     "fuel_kg": 1379,
     "track_ratio": 1.039,
     "hold_min": 0.85,
@@ -511,7 +511,7 @@
     "no_fix": 5,
     "rejections": 0,
     "mit_violations": 26,
-    "arrival_alt_ok": 98.5,
+    "arrival_alt_ok": 98.4,
     "fuel_kg": 1751,
     "track_ratio": 1.035,
     "hold_min": 0.79,
@@ -3181,7 +3181,8 @@
       "NKS2292"
      ],
      "cause": "instruction",
-     "why": "Policy said \"AAL2789, descend and maintain FL370\" 20 s before (sector ZLA:PSP-H)"
+     "why": "Policy said \"AAL2789, descend and maintain FL370\" 20 s before (sector ZLA:PSP-H)",
+     "status": "Fixed in v0.5: the probe checks between its 10 s samples (closest approach, `meet`)."
     }
    ],
    "region": "WEST",
@@ -3211,7 +3212,8 @@
       "JBU1297"
      ],
      "cause": "no_fix",
-     "why": "the probe predicted it but no clean option was found"
+     "why": "the probe predicted it but no clean option was found",
+     "status": "Fixed in v0.5: the resolver may move a holding aircraft up or down in the hold."
     }
    ],
    "region": "WEST",

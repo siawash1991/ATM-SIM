@@ -33,7 +33,7 @@ Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 | Close calls | 0 | 2 | 6 | 14 | 4 |
 | Probe cycles with no clean fix | 5 | 1 | 2 | 0 | 0 |
 | MIT violations | 18 | 13 | 20 | 9 | 4 |
-| Arrivals at altitude (%) | 95.7 | 98.3 | 98.7 | 96.7 | 99.3 |
+| Arrivals at altitude (%) | 95.7 | 98.0 | 98.7 | 96.7 | 99.3 |
 | Fuel (kg per flight) | 1299 | 1379 | 1468 | 1509 | 1325 |
 | Track / great-circle | 1.011 | 1.039 | 1.074 | 1.076 | 1.025 |
 | Holding (min per flight) | 0.0 | 0.85 | 1.83 | 1.38 | 0.22 |
@@ -68,7 +68,7 @@ Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 | Close calls | 0 | 2 | 8 | 48 | 41 |
 | Probe cycles with no clean fix | 5 | 5 | 4 | 0 | 0 |
 | MIT violations | 40 | 26 | 31 | 20 | 13 |
-| Arrivals at altitude (%) | 95.6 | 98.5 | 98.7 | 95.2 | 98.8 |
+| Arrivals at altitude (%) | 95.6 | 98.4 | 98.7 | 95.2 | 98.8 |
 | Fuel (kg per flight) | 1693 | 1751 | 1800 | 1909 | 1767 |
 | Track / great-circle | 1.016 | 1.035 | 1.052 | 1.078 | 1.04 |
 | Holding (min per flight) | 0.0 | 0.79 | 1.25 | 1.56 | 0.79 |

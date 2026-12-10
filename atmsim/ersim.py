@@ -171,7 +171,11 @@ class ErSim:
             for g in self.nearby((f.x, f.y), SEP_NM):   # never clear through/into a level occupied by traffic that is already within 5 NM
                 if g is not f and not g.done and math.dist((f.x, f.y), (g.x, g.y)) < SEP_NM and lo - SEP_FT < g.alt < hi + SEP_FT and abs(alt - f.alt) > 1:
                     return "ALT_THROUGH_TRAFFIC"
-        if i.type == "ALT" and i.p["alt"] < f.alt - 1:              # descending: the next 60 NM of route must be clear of hard SUA in the band
+        if i.type == "ALT" and f.hold:                               # in a hold: the circle it flies must be clear in the new band (a hold
+            cx, cy, _ = f.hold                                       # issued above R-5002 was then descended into it: B1, CONUS, 2026-12-10)
+            circle = [(cx + HOLD_R * math.cos(k * math.pi / 8), cy + HOLD_R * math.sin(k * math.pi / 8)) for k in range(17)]
+            if self.er.sua_hits(circle, min(i.p["alt"], f.alt), max(i.p["alt"], f.alt)): return "ALT_INTO_SUA"
+        elif i.type == "ALT" and i.p["alt"] < f.alt - 1:            # descending: the next 60 NM of route must be clear of hard SUA in the band
             ahead, left, p = [(f.x, f.y)], 60.0, (f.x, f.y)
             for q in f.path[f.wp:]:
                 L = math.dist(p, q)
