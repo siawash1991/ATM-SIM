@@ -1,0 +1,24 @@
+{
+ "id": "west-s3002-n150-m180-west",
+ "seed": 3002,
+ "n": 150,
+ "minutes": 180,
+ "found": [
+  {
+   "by": "B2",
+   "date": "2026-12-10",
+   "kind": "LOS",
+   "t": 8488,
+   "cs": [
+    "NKS1542",
+    "JBU1297"
+   ],
+   "cause": "no_fix",
+   "why": "the probe predicted it but no clean option was found",
+   "status": "Fixed in v0.5: the resolver may move a holding aircraft up or down in the hold."
+  }
+ ],
+ "region": "WEST",
+ "peak": true,
+ "supervisor": true
+}

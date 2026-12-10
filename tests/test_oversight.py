@@ -15,14 +15,15 @@ class Oversight(unittest.TestCase):
         self.assertEqual(len(los), sim.stats["losses"]); self.assertGreater(len(los), 0)
         self.assertTrue(all(i["sev"] == "B" and i["cause"] and i["why"] for i in los))
         self.assertIn("B LOS", oversight.report(inc, "t"))
+        bad = [i for i in inc if i["sev"] in "AB"]                     # every A/B incident is filed (LOS, NMAC, SUA)
         with tempfile.TemporaryDirectory() as d:
             oversight.REGRESSIONS, oversight.LESSONS = pathlib.Path(d) / "r", pathlib.Path(d) / "l"
             rid = oversight.file_incidents(inc, "X", "tactical", 1, 60, 90)
             reg = json.loads((oversight.REGRESSIONS / f"{rid}.json").read_text())
-            self.assertEqual((reg["seed"], len(reg["found"])), (1, len(los)))
-            self.assertEqual(len(list(oversight.LESSONS.glob("*.md"))), len(los))
+            self.assertEqual((reg["seed"], len(reg["found"])), (1, len(bad)))
+            self.assertEqual(len(list(oversight.LESSONS.glob("*.md"))), len({"-".join(i["cs"]) for i in bad}))   # one lesson per pair
             oversight.file_incidents(inc, "X", "tactical", 1, 60, 90)   # filing twice adds nothing
-            self.assertEqual(len(json.loads((oversight.REGRESSIONS / f"{rid}.json").read_text())["found"]), len(los))
+            self.assertEqual(len(json.loads((oversight.REGRESSIONS / f"{rid}.json").read_text())["found"]), len(bad))
 
     def test_reasoning_and_close_calls_logged_without_changing_the_run(self):
         sim = run(ER, B1(), seed=0, n=60, minutes=90)

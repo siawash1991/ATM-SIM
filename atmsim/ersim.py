@@ -45,6 +45,25 @@ def stream_of(er, dest, end):
 
 def roc(alt): return 2500.0 if alt < 10000 else 2000.0 if alt < 25000 else 1100.0      # climb rate, fpm
 
+def meet(a0, b0, a1, b1, r):
+    """Two aircraft move straight from a0, b0 to a1, b1 (x, y, alt) over one probe step: do they come within r NM and
+    1000 ft of each other at the same moment in between? Sampling only the ends missed a head-on pair that had passed
+    (2,000 ft apart) and then closed vertically: 3.7 NM / 1,137 ft and 6.1 NM / 720 ft at the samples, 4.7 NM / 910 ft
+    between them (B1, history-s1, 2026-12-10)."""
+    rx, ry, dx, dy = a0[0] - b0[0], a0[1] - b0[1], (a1[0] - b1[0]) - (a0[0] - b0[0]), (a1[1] - b1[1]) - (a0[1] - b0[1])
+    A, B, C = dx * dx + dy * dy, rx * dx + ry * dy, rx * rx + ry * ry - r * r
+    if A < 1e-12:
+        if C >= 0: return False
+        lo, hi = 0.0, 1.0
+    else:
+        disc = B * B - A * C
+        if disc <= 0: return False
+        q = math.sqrt(disc); lo, hi = max(0.0, (-B - q) / A), min(1.0, (-B + q) / A)
+    z0, dz, V = a0[2] - b0[2], (a1[2] - b1[2]) - (a0[2] - b0[2]), SEP_FT - 1
+    if abs(dz) < 1e-9: return lo < hi and abs(z0) < V
+    v1, v2 = sorted(((-V - z0) / dz, (V - z0) / dz))
+    return max(lo, v1) < min(hi, v2)
+
 def climb_alt(alt, c, t):
     """Altitude after t seconds climbing toward c, with the climb rate falling at 10,000 and 25,000 ft (as _move flies it)."""
     while t > 0 and alt < c:
@@ -211,7 +230,9 @@ class ErSim:
                     if f.wp >= len(f.path): return self._finish(f)
             h = math.radians(f.hdg); f.x += d * math.sin(h); f.y += d * math.cos(h)
         f.s["flown_nm"] += d
-        vs = f.vs(); f.alt = min(f.cleared, f.alt + vs * DT / 60) if vs > 0 else max(f.cleared, f.alt + vs * DT / 60) if vs < 0 else f.alt
+        vs = f.vs(); f.alt = climb_alt(f.alt, f.cleared, DT) if vs > 0 else max(f.cleared, f.alt + vs * DT / 60) if vs < 0 else f.alt
+        # climb_alt, not the start-of-step rate: at 24,999.99 ft a step climbed at 2,000 fpm while the probe (climb_alt) expected
+        # 1,100 above FL250, and a pair it judged 1,020 ft apart closed to 960 (B2, tactical-s1006, 2026-12-10)
         if f.alt >= f.rfl - 100: f.at_cruise = True
         ph = f.phase()
         f.s["fuel_kg"] += kg_per_h(f.actype, f.alt, f.gs, ph) * DT / 3600           # OpenAP table: altitude, speed, phase (atmsim/fuel.py)
@@ -390,17 +411,22 @@ class B0:
     def __init__(self): self.next_probe = 0.0
 
     # --- probe ---
-    def pos(self, f, t, cleared=None, hdg=None, spd=None):
+    def pos(self, f, t, cleared=None, hdg=None, spd=None, end=False):
         c = f.cleared if cleared is None else cleared
-        alt = climb_alt(f.alt, c, t) if c > f.alt + 1 else max(c, f.alt - ROD * t / 60) if c < f.alt - 1 else f.alt
+        alt_at = lambda s: climb_alt(f.alt, c, s) if c > f.alt + 1 else max(c, f.alt - ROD * s / 60) if c < f.alt - 1 else f.alt
+        alt = alt_at(t)
         if f.hold: return f.hold[0], f.hold[1], alt
         gs = f.gs if spd is None else min(f.gs, spd) if spd < f.gs else max(f.gs, min(spd, gs_at(f.alt, f.cruise)))   # can't outrun its level's speed
-        d = gs * t / 3600
+        cap = spd if spd is not None else f.spd_cmd
+        def flown(s):   # NM in s seconds: the speed moves toward its schedule at the altitude reached, at most 1 kt/s (as _move flies it).
+            v = gs_at(alt_at(s), f.cruise); v = min(v, cap) if cap else v   # A constant speed missed a climb gaining 60 kt (CONUS, 2026-12-10)
+            return (2 * gs + max(-s, min(s, v - gs))) / 2 * s / 3600
+        d = flown(t)
         if hdg is not None or f.vector:                              # straight on the vector, then direct back to the route
             h = math.radians(hdg if hdg is not None else f.vector[0])
             vec_s = self.VEC_S if hdg is not None else max(0.0, f.vector[1] - B0.now)   # proposed vector, or what is left of the current one
             tv = min(t, vec_s)
-            dv = gs * tv / 3600; x, y = f.x + dv * math.sin(h), f.y + dv * math.cos(h)
+            dv = flown(tv); x, y = f.x + dv * math.sin(h), f.y + dv * math.cos(h)
             if tv >= t: return x, y, alt
             p, d = (x, y), d - dv
         else: p = (f.x, f.y)                                         # otherwise follow the cleared route through its waypoints
@@ -408,25 +434,31 @@ class B0:
             L = math.dist(p, q)
             if d <= L: return p[0] + (q[0] - p[0]) * d / L, p[1] + (q[1] - p[1]) * d / L, alt
             d -= L; p = q
-        return None                                                  # handed off: no longer this Center's traffic
+        return (p[0], p[1], alt) if end else None                    # handed off: no longer this Center's traffic (end: where it is handed off)
 
     def conflict(self, f, g, cleared=None, hdg=None, spd=None, g_opt=None):
-        if math.dist((f.x, f.y), (g.x, g.y)) > (f.gs + g.gs) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
+        if math.dist((f.x, f.y), (g.x, g.y)) > (max(f.gs, f.cruise) + max(g.gs, g.cruise)) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
         cf, cg = f.cleared if cleared is None else cleared, (g_opt or {}).get("cleared", g.cleared)   # pos() moves each one monotonically toward its clearance
         if max(min(g.alt, cg) - max(f.alt, cf), min(f.alt, cf) - max(g.alt, cg)) >= SEP_FT - 1: return None   # vertical bands never come within 1000 ft
         sep = SEP_NM + HOLD_R * (bool(f.hold) + bool(g.hold))       # a holder can be anywhere on its circle: one radius per holder
+        prev = None
         for t in range(0, self.LOOK_S + 1, 10):
             a, b = self.pos(f, t, cleared, hdg, spd), self.pos(g, t, **(g_opt or {}))
-            if a is None or b is None: return None
+            if a is None or b is None:                               # one of them is handed off within this step: still ours until then,
+                if not t: return None                                # so check it once where it is handed off (CONUS, 2026-12-10: a descent
+                a, b = a or self.pos(f, t, cleared, hdg, spd, end=True), b or self.pos(g, t, end=True, **(g_opt or {}))   # 4 s before hand-off)
+                return t if math.dist(a[:2], b[:2]) < sep + self.BUF_NM and abs(a[2] - b[2]) < SEP_FT - 1 else None
             # the buffer covers prediction error, so none at t=0 (positions are known): a pair already inside the buffer but
             # separated can still be given a fix, instead of every option failing at t=0
             if math.dist(a[:2], b[:2]) < sep + (self.BUF_NM if t else 0.0) and abs(a[2] - b[2]) < SEP_FT - 1: return t
+            if prev and meet(*prev, a, b, sep + (self.BUF_NM if t > 10 else 0.0)): return t   # in between the samples (no buffer next to t=0)
+            prev = (a, b)
         return None
 
     def clean(self, sim, f, cleared=None, hdg=None, spd=None):
         return all(self.conflict(f, g, cleared, hdg, spd) is None for g in self.near(sim, f) if g is not f)
 
-    def reach(self, f): return (f.gs + VMAX) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R   # conflict() returns None beyond this
+    def reach(self, f): return (max(f.gs, f.cruise) + VMAX) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R   # conflict() returns None beyond this
     def near(self, sim, f): return sim.nearby((f.x, f.y), self.reach(f))
     def pairs(self, sim, act):
         """The pairs (f, g) of the all-pairs loop that can conflict, in the same order."""
@@ -689,7 +721,10 @@ class B1(B0):
     def resolve(self, sim, f, g):
         opts = []
         for m in (f, g):
-            if m.hold: continue
+            if m.hold:                                                 # a hold stays put: move it up or down instead (west-s3002, 2026-12-10:
+                for l in sorted({round(m.alt / 1000) * 1000 + k * 1000 for k in range(-2, 3)}, key=lambda l: abs(l - m.alt)):   # a departure's
+                    opts.append((4, m, "A", l))                        # route ran through a hold at its level, climb and descent blocked)
+                continue
             same_dir = abs((f.hdg - g.hdg + 180) % 360 - 180) < 45       # speed only separates traffic going the same way
             for dv in (-30, -60, 20) if same_dir else ():              # speed first (in-trail), within the speed envelope
                 v = round(m.gs + dv)

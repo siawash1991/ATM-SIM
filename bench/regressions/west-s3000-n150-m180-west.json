@@ -15,6 +15,19 @@
    ],
    "cause": "instruction",
    "why": "Controller said \"UAL1190, descend and maintain FL270\" 20 s before (sector ZLA:LAX-H)"
+  },
+  {
+   "by": "B2",
+   "date": "2026-12-10",
+   "kind": "LOS",
+   "t": 11384,
+   "cs": [
+    "AAL2789",
+    "NKS2292"
+   ],
+   "cause": "instruction",
+   "why": "Policy said \"AAL2789, descend and maintain FL370\" 20 s before (sector ZLA:PSP-H)",
+   "status": "Fixed in v0.5: the probe checks between its 10 s samples (closest approach, `meet`)."
   }
  ],
  "region": "WEST",

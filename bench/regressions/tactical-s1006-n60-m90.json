@@ -16,6 +16,19 @@
    "cause": "instruction",
    "why": "Controller said \"AAL1931, resume own navigation\" 28 s before (sector PSP-L)",
    "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
+  },
+  {
+   "by": "B2",
+   "date": "2026-12-10",
+   "kind": "LOS",
+   "t": 7240,
+   "cs": [
+    "SWA391",
+    "SWA2658"
+   ],
+   "cause": "instruction",
+   "why": "Policy said \"SWA391, climb and maintain FL290\" 4 s before (sector PSP-H)",
+   "status": "Found while testing the v0.5 probe fix; fixed in the same change (the sim climbs with climb_alt, as the probe predicts)."
   }
  ]
 }
