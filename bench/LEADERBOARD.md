@@ -1,4 +1,4 @@
-# ATM-Bench v0.3 leaderboard (2026-12-09)
+# ATM-Bench v0.3 leaderboard (2026-12-10)
 
 Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 
@@ -7,8 +7,8 @@ Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 | 1 | B3 | 0 | 1202 |
 | 2 | B2 | 0 | 1253 |
 | 3 | B1 | 0 | 1255 |
-| 4 | B0 | 3 | 1328 |
-| 5 | B2-noshield (ablation) | 214 | 1238 |
+| 4 | B0 | 4 | 1328 |
+| 5 | B2-noshield (ablation) | 254 | 1238 |
 
 ## tactical: 12 samples, 60 flights in 90 min
 
@@ -45,7 +45,7 @@ Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 | Metric | B3 | B2 | B1 | B0 | B2-noshield |
 |---|---|---|---|---|---|
 | Safety events (NMAC + LoS + SUA) | 0 | 0 | 0 | 1 | 147 |
-| Close calls | 3 | 5 | 22 | 85 | 54 |
+| Close calls | 3 | 5 | 22 | 86 | 55 |
 | Probe cycles with no clean fix | 0 | 5 | 4 | 1 | 0 |
 | MIT violations | 32 | 15 | 13 | 32 | 14 |
 | Arrivals at altitude (%) | 96.2 | 97.3 | 98.7 | 91.8 | 97.8 |
@@ -60,17 +60,17 @@ Rank: fewest safety events over all tracks, then fuel per flight on tactical.
 | Position-hours staffed per sample | 32.1 | 32.1 | 32.7 | 32.5 | 34.6 |
 | Position-minutes over 12 aircraft per sample | 51.2 | 58.8 | 56.2 | 51.2 | 61.2 |
 
-## regressions: 7 samples
+## regressions: 8 samples
 
 | Metric | B3 | B2 | B1 | B0 | B2-noshield |
 |---|---|---|---|---|---|
-| Safety events (NMAC + LoS + SUA) | 0 | 0 | 0 | 1 | 24 |
-| Close calls | 5 | 1 | 5 | 16 | 24 |
-| Probe cycles with no clean fix | 0 | 0 | 2 | 1 | 0 |
-| MIT violations | 21 | 11 | 11 | 11 | 16 |
-| Arrivals at altitude (%) | 98.4 | 99.0 | 99.5 | 98.7 | 99.2 |
-| Fuel (kg per flight) | 1260 | 1325 | 1342 | 1444 | 1302 |
-| Track / great-circle | 1.009 | 1.034 | 1.048 | 1.074 | 1.033 |
-| Holding (min per flight) | 0.0 | 0.82 | 0.96 | 1.15 | 0.37 |
-| Upstream delay (min per flight) | 0.38 | 0.52 | 0.37 | 0.05 | 0.51 |
-| Instructions per flight | 6.14 | 6.36 | 6.67 | 8.68 | 8.12 |
+| Safety events (NMAC + LoS + SUA) | 0 | 0 | 0 | 2 | 64 |
+| Close calls | 5 | 3 | 9 | 44 | 32 |
+| Probe cycles with no clean fix | 0 | 4 | 3 | 2 | 0 |
+| MIT violations | 28 | 13 | 12 | 21 | 18 |
+| Arrivals at altitude (%) | 97.7 | 98.5 | 99.4 | 97.2 | 98.9 |
+| Fuel (kg per flight) | 1491 | 1552 | 1563 | 1700 | 1569 |
+| Track / great-circle | 1.013 | 1.033 | 1.042 | 1.078 | 1.043 |
+| Holding (min per flight) | 0.0 | 0.77 | 0.9 | 1.46 | 0.82 |
+| Upstream delay (min per flight) | 0.44 | 0.57 | 0.5 | 0.08 | 0.74 |
+| Instructions per flight | 7.03 | 7.44 | 7.68 | 10.01 | 9.6 |

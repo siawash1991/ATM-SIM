@@ -33,10 +33,9 @@ def observe(br, sim, act, tick):
     """Per flight: own features, up to K neighbour feature rows (nearest first). `br` is a B1 (or B2) brain: its probe and slots are sensors."""
     T = br.LOOK_S
     conf = {}
-    for i, f in enumerate(act):
-        for g in act[i + 1:]:
-            t = br.conflict(f, g)
-            if t is not None: conf[(f.cs, g.cs)] = conf[(g.cs, f.cs)] = t
+    for f, g in br.pairs(sim, act):
+        t = br.conflict(f, g)
+        if t is not None: conf[(f.cs, g.cs)] = conf[(g.cs, f.cs)] = t
     obs = {}
     for f in act:
         cf = [t for (a, b), t in conf.items() if a == f.cs]
@@ -62,7 +61,7 @@ def observe(br, sim, act, tick):
                1 - min(cf) / T if cf else 0.0, len(cf) / 3, want_clean, float(not f.at_cruise and not f.descending)]
         h = math.radians(f.hdg); ux, uy = math.sin(h), math.cos(h)                 # own heading frame: along, cross
         vf = (f.gs * ux, f.gs * uy); nb = []
-        for g in sorted((g for g in act if g is not f), key=lambda g: math.dist((f.x, f.y), (g.x, g.y)))[:K]:
+        for g in sorted((g for g in sim.nearby((f.x, f.y), NB_NM) if g is not f), key=lambda g: math.dist((f.x, f.y), (g.x, g.y)))[:K]:
             d = math.dist((f.x, f.y), (g.x, g.y))
             if d > NB_NM: break
             dx, dy = g.x - f.x, g.y - f.y; gh = math.radians(g.hdg); vx, vy = g.gs * math.sin(gh) - vf[0], g.gs * math.cos(gh) - vf[1]
@@ -197,12 +196,11 @@ class B2(B1):
                     if early > 60 and (f.cs in self.stretched or f.remaining() <= 80): self.reslot(f, sim.t + tgo - early)
         if self.shield:
             n0 = sim.stats["instructions"]
-            for i, f in enumerate(act):
-                for g in act[i + 1:]:
-                    if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
-                        sim.think(f.sector, f"Shield: {f.cs} and {g.cs} still lose separation in {tc} s after the policy. B1 resolver takes over.", cs=[f.cs, g.cs])
-                        n1 = sim.stats["instructions"]; self.resolve(sim, f, g); d = sim.stats["instructions"] - n1
-                        for cs in (f.cs, g.cs): self.fixes[cs] = self.fixes.get(cs, 0) + d
+            for f, g in self.pairs(sim, act):
+                if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                    sim.think(f.sector, f"Shield: {f.cs} and {g.cs} still lose separation in {tc} s after the policy. B1 resolver takes over.", cs=[f.cs, g.cs])
+                    n1 = sim.stats["instructions"]; self.resolve(sim, f, g); d = sim.stats["instructions"] - n1
+                    for cs in (f.cs, g.cs): self.fixes[cs] = self.fixes.get(cs, 0) + d
             self.b2["shield_fixes"] += sim.stats["instructions"] - n0
 
     def choose(self, f, own, nb):

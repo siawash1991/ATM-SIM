@@ -1,7 +1,7 @@
 {
  "version": "0.3",
- "date": "2026-12-09",
- "minutes": 12.1,
+ "date": "2026-12-10",
+ "minutes": 7.3,
  "tracks": {
   "tactical": {
    "seeds": [
@@ -51,7 +51,8 @@
    "stress-s2003-n100-m60",
    "tactical-s1004-n60-m90",
    "tactical-s1006-n60-m90",
-   "tactical-s1008-n60-m90"
+   "tactical-s1008-n60-m90",
+   "west-s3000-n150-m180-west"
   ]
  },
  "entrants": {
@@ -335,7 +336,7 @@
     "nmac": 0,
     "losses": 1,
     "sua": 0,
-    "close_calls": 85,
+    "close_calls": 86,
     "no_fix": 1,
     "rejections": 1,
     "mit_violations": 32,
@@ -431,7 +432,7 @@
     "nmac": 0,
     "losses": 147,
     "sua": 0,
-    "close_calls": 54,
+    "close_calls": 55,
     "no_fix": 0,
     "rejections": 0,
     "mit_violations": 14,
@@ -450,81 +451,81 @@
   },
   "regressions": {
    "B0": {
-    "runs": 7,
-    "flights": 500,
-    "completed": 500,
-    "safety": 1,
+    "runs": 8,
+    "flights": 650,
+    "completed": 650,
+    "safety": 2,
     "nmac": 0,
-    "losses": 1,
+    "losses": 2,
     "sua": 0,
-    "close_calls": 16,
-    "no_fix": 1,
-    "rejections": 0,
-    "mit_violations": 11,
-    "arrival_alt_ok": 98.7,
-    "fuel_kg": 1444,
-    "track_ratio": 1.074,
-    "hold_min": 1.15,
-    "delay_min": 0.05,
-    "instr": 8.68,
-    "center_handoffs": 0.0,
-    "freq_changes": 0.0,
-    "positions_max": 0,
-    "position_hours": 0.0,
-    "over_cap_min": 0.0
-   },
-   "B1": {
-    "runs": 7,
-    "flights": 500,
-    "completed": 500,
-    "safety": 0,
-    "nmac": 0,
-    "losses": 0,
-    "sua": 0,
-    "close_calls": 5,
+    "close_calls": 44,
     "no_fix": 2,
     "rejections": 0,
-    "mit_violations": 11,
-    "arrival_alt_ok": 99.5,
-    "fuel_kg": 1342,
-    "track_ratio": 1.048,
-    "hold_min": 0.96,
-    "delay_min": 0.37,
-    "instr": 6.67,
-    "center_handoffs": 0.0,
-    "freq_changes": 0.0,
-    "positions_max": 0,
-    "position_hours": 0.0,
-    "over_cap_min": 0.0
+    "mit_violations": 21,
+    "arrival_alt_ok": 97.2,
+    "fuel_kg": 1700,
+    "track_ratio": 1.078,
+    "hold_min": 1.46,
+    "delay_min": 0.08,
+    "instr": 10.01,
+    "center_handoffs": 0.22,
+    "freq_changes": 0.78,
+    "positions_max": 16,
+    "position_hours": 4.2,
+    "over_cap_min": 6.2
    },
-   "B2": {
-    "runs": 7,
-    "flights": 500,
-    "completed": 500,
+   "B1": {
+    "runs": 8,
+    "flights": 650,
+    "completed": 650,
     "safety": 0,
     "nmac": 0,
     "losses": 0,
     "sua": 0,
-    "close_calls": 1,
-    "no_fix": 0,
+    "close_calls": 9,
+    "no_fix": 3,
     "rejections": 0,
-    "mit_violations": 11,
-    "arrival_alt_ok": 99.0,
-    "fuel_kg": 1325,
-    "track_ratio": 1.034,
-    "hold_min": 0.82,
-    "delay_min": 0.52,
-    "instr": 6.36,
-    "center_handoffs": 0.0,
-    "freq_changes": 0.0,
-    "positions_max": 0,
-    "position_hours": 0.0,
-    "over_cap_min": 0.0
+    "mit_violations": 12,
+    "arrival_alt_ok": 99.4,
+    "fuel_kg": 1563,
+    "track_ratio": 1.042,
+    "hold_min": 0.9,
+    "delay_min": 0.5,
+    "instr": 7.68,
+    "center_handoffs": 0.22,
+    "freq_changes": 0.75,
+    "positions_max": 20,
+    "position_hours": 4.0,
+    "over_cap_min": 6.2
+   },
+   "B2": {
+    "runs": 8,
+    "flights": 650,
+    "completed": 650,
+    "safety": 0,
+    "nmac": 0,
+    "losses": 0,
+    "sua": 0,
+    "close_calls": 3,
+    "no_fix": 4,
+    "rejections": 0,
+    "mit_violations": 13,
+    "arrival_alt_ok": 98.5,
+    "fuel_kg": 1552,
+    "track_ratio": 1.033,
+    "hold_min": 0.77,
+    "delay_min": 0.57,
+    "instr": 7.44,
+    "center_handoffs": 0.22,
+    "freq_changes": 0.72,
+    "positions_max": 16,
+    "position_hours": 3.8,
+    "over_cap_min": 6.9
    },
    "B3": {
-    "runs": 7,
-    "flights": 500,
-    "completed": 500,
+    "runs": 8,
+    "flights": 650,
+    "completed": 650,
     "safety": 0,
     "nmac": 0,
     "losses": 0,
@@ -532,48 +533,48 @@
     "close_calls": 5,
     "no_fix": 0,
     "rejections": 0,
-    "mit_violations": 21,
-    "arrival_alt_ok": 98.4,
-    "fuel_kg": 1260,
-    "track_ratio": 1.009,
+    "mit_violations": 28,
+    "arrival_alt_ok": 97.7,
+    "fuel_kg": 1491,
+    "track_ratio": 1.013,
     "hold_min": 0.0,
-    "delay_min": 0.38,
-    "instr": 6.14,
-    "center_handoffs": 0.0,
-    "freq_changes": 0.0,
-    "positions_max": 0,
-    "position_hours": 0.0,
-    "over_cap_min": 0.0
+    "delay_min": 0.44,
+    "instr": 7.03,
+    "center_handoffs": 0.22,
+    "freq_changes": 0.73,
+    "positions_max": 16,
+    "position_hours": 4.0,
+    "over_cap_min": 5.6
    },
    "B2-noshield": {
-    "runs": 7,
-    "flights": 500,
-    "completed": 500,
-    "safety": 24,
+    "runs": 8,
+    "flights": 650,
+    "completed": 648,
+    "safety": 64,
     "nmac": 0,
-    "losses": 23,
+    "losses": 63,
     "sua": 1,
-    "close_calls": 24,
+    "close_calls": 32,
     "no_fix": 0,
     "rejections": 0,
-    "mit_violations": 16,
-    "arrival_alt_ok": 99.2,
-    "fuel_kg": 1302,
-    "track_ratio": 1.033,
-    "hold_min": 0.37,
-    "delay_min": 0.51,
-    "instr": 8.12,
-    "center_handoffs": 0.0,
-    "freq_changes": 0.0,
-    "positions_max": 0,
-    "position_hours": 0.0,
-    "over_cap_min": 0.0
+    "mit_violations": 18,
+    "arrival_alt_ok": 98.9,
+    "fuel_kg": 1569,
+    "track_ratio": 1.043,
+    "hold_min": 0.82,
+    "delay_min": 0.74,
+    "instr": 9.6,
+    "center_handoffs": 0.22,
+    "freq_changes": 0.74,
+    "positions_max": 16,
+    "position_hours": 4.5,
+    "over_cap_min": 6.2
    }
   }
  },
  "overall": {
   "B0": {
-   "safety": 3,
+   "safety": 4,
    "fuel_kg": 1328
   },
   "B1": {
@@ -589,7 +590,7 @@
    "fuel_kg": 1202
   },
   "B2-noshield": {
-   "safety": 214,
+   "safety": 254,
    "fuel_kg": 1238
   }
  },
@@ -632,7 +633,7 @@
      "DAL1694",
      "SWA2091"
     ],
-    "nm": 5.93,
+    "nm": 5.92,
     "ft": 927,
     "ph": "CR",
     "sec": [
@@ -712,7 +713,7 @@
      "NKS2751",
      "UAL444"
     ],
-    "nm": 5.62,
+    "nm": 5.61,
     "ft": 847,
     "ph": "RD",
     "sec": [
@@ -792,7 +793,7 @@
      "ASA2495",
      "SWA510"
     ],
-    "nm": 5.5,
+    "nm": 5.49,
     "ft": 847,
     "ph": "RD",
     "sec": [
@@ -852,7 +853,7 @@
      "JBU180",
      "SKW1106"
     ],
-    "nm": 5.99,
+    "nm": 5.98,
     "ft": 773,
     "ph": "CD",
     "sec": [
@@ -967,7 +968,7 @@
     "seed": 2003,
     "kind": "CLOSE",
     "sev": "C",
-    "t": 6132,
+    "t": 6128,
     "cs": [
      "NKS2099",
      "UAL1133"
@@ -1032,7 +1033,7 @@
      "ASA2495",
      "SWA510"
     ],
-    "nm": 5.5,
+    "nm": 5.49,
     "ft": 847,
     "ph": "RD",
     "sec": [
@@ -1092,7 +1093,7 @@
      "JBU180",
      "SKW1106"
     ],
-    "nm": 5.99,
+    "nm": 5.98,
     "ft": 773,
     "ph": "CD",
     "sec": [
@@ -1207,7 +1208,7 @@
     "seed": 2003,
     "kind": "CLOSE",
     "sev": "C",
-    "t": 6132,
+    "t": 6128,
     "cs": [
      "NKS2099",
      "UAL1133"
@@ -1272,7 +1273,7 @@
      "UAL1190",
      "SKW2847"
     ],
-    "nm": 5.62,
+    "nm": 5.61,
     "ft": 773,
     "ph": "DC",
     "sec": [
@@ -1332,7 +1333,7 @@
      "UAL818",
      "ASA803"
     ],
-    "nm": 5.89,
+    "nm": 5.88,
     "ft": 947,
     "ph": "DC",
     "sec": [
@@ -1372,7 +1373,7 @@
      "DAL1487",
      "JBU1329"
     ],
-    "nm": 5.09,
+    "nm": 5.08,
     "ft": 847,
     "ph": "RD",
     "sec": [
@@ -1392,7 +1393,7 @@
      "DAL625",
      "JBU1892"
     ],
-    "nm": 5.72,
+    "nm": 5.71,
     "ft": 993,
     "ph": "DR",
     "sec": [
@@ -1454,7 +1455,7 @@
      "AAL734",
      "ASA195"
     ],
-    "nm": 5.79,
+    "nm": 5.78,
     "ft": 833,
     "ph": "DC",
     "sec": [
@@ -1494,7 +1495,7 @@
      "AAL734",
      "ASA195"
     ],
-    "nm": 5.79,
+    "nm": 5.78,
     "ft": 833,
     "ph": "DC",
     "sec": [
@@ -1514,7 +1515,7 @@
      "ASA298",
      "JBU1329"
     ],
-    "nm": 5.29,
+    "nm": 5.28,
     "ft": 920,
     "ph": "DC",
     "sec": [
@@ -1554,7 +1555,7 @@
      "AAL1861",
      "DAL1854"
     ],
-    "nm": 5.94,
+    "nm": 5.92,
     "ft": 753,
     "ph": "DC",
     "sec": [
@@ -1594,7 +1595,7 @@
      "NKS1296",
      "SKW1235"
     ],
-    "nm": 5.46,
+    "nm": 5.45,
     "ft": 940,
     "ph": "DC",
     "sec": [
@@ -1634,7 +1635,7 @@
      "SKW2695",
      "ASA1286"
     ],
-    "nm": 5.31,
+    "nm": 5.3,
     "ft": 933,
     "ph": "RC",
     "sec": [
@@ -1674,7 +1675,7 @@
      "SKW2611",
      "ASA2943"
     ],
-    "nm": 5.82,
+    "nm": 5.8,
     "ft": 980,
     "ph": "DR",
     "sec": [
@@ -1694,7 +1695,7 @@
      "AAL742",
      "UAL2588"
     ],
-    "nm": 5.97,
+    "nm": 5.96,
     "ft": 987,
     "ph": "RC",
     "sec": [
@@ -1734,7 +1735,7 @@
      "SKW2866",
      "UAL859"
     ],
-    "nm": 5.92,
+    "nm": 5.91,
     "ft": 913,
     "ph": "DC",
     "sec": [
@@ -1774,7 +1775,7 @@
      "DAL1881",
      "SWA1591"
     ],
-    "nm": 5.93,
+    "nm": 5.92,
     "ft": 847,
     "ph": "RD",
     "sec": [
@@ -1814,7 +1815,7 @@
      "NKS640",
      "DAL2065"
     ],
-    "nm": 5.87,
+    "nm": 5.86,
     "ft": 987,
     "ph": "DC",
     "sec": [
@@ -1854,7 +1855,7 @@
      "NKS2390",
      "UAL735"
     ],
-    "nm": 5.82,
+    "nm": 5.81,
     "ft": 940,
     "ph": "DC",
     "sec": [
@@ -1943,6 +1944,86 @@
     ],
     "cause": "instruction",
     "why": "Controller said \"UAL778, descend and maintain FL270\" 140 s before (sector ZLA:PSP-H)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 6488,
+    "cs": [
+     "ASA298",
+     "JBU1329"
+    ],
+    "nm": 5.28,
+    "ft": 920,
+    "ph": "DC",
+    "sec": [
+     "ZLA:LAX-H",
+     "ZLA:LAX-H"
+    ],
+    "cause": "instruction",
+    "why": "Controller said \"ASA298, maintain 408 knots\" 8 s before (sector ZLA:LAX-H)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 7980,
+    "cs": [
+     "DAL1487",
+     "JBU1329"
+    ],
+    "nm": 5.48,
+    "ft": 847,
+    "ph": "RD",
+    "sec": [
+     "ZOA:SFO-L",
+     "ZOA:SFO-L"
+    ],
+    "cause": "instruction",
+    "why": "Controller said \"JBU1329, descend and maintain 11000\" 0 s before (sector ZOA:SFO-L)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 9240,
+    "cs": [
+     "AAL1861",
+     "DAL1854"
+    ],
+    "nm": 5.92,
+    "ft": 753,
+    "ph": "DC",
+    "sec": [
+     "ZOA:SFO-L",
+     "ZOA:SMF-L"
+    ],
+    "cause": "instruction",
+    "why": "Controller said \"DAL1854, climb and maintain FL370\" 24 s before (sector ZOA:SFO-L)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 9564,
+    "cs": [
+     "JBU136",
+     "NKS2385"
+    ],
+    "nm": 5.89,
+    "ft": 927,
+    "ph": "CR",
+    "sec": [
+     "ZLA:PSP-H",
+     "ZLA:PSP-H"
+    ],
+    "cause": "instruction",
+    "why": "Controller said \"JBU136, climb and maintain FL310\" 0 s before (sector ZLA:PSP-H)"
    },
    {
     "track": "tactical",
@@ -2114,7 +2195,7 @@
      "UAL997",
      "JBU2514"
     ],
-    "nm": 5.92,
+    "nm": 5.91,
     "ft": 860,
     "ph": "DR",
     "sec": [
@@ -2123,26 +2204,6 @@
     ],
     "cause": "instruction",
     "why": "Controller said \"JBU2514, turn right heading 016 for traffic, then direct\" 8 s before (sector SAN-L)"
-   },
-   {
-    "track": "regressions",
-    "seed": 1004,
-    "kind": "CLOSE",
-    "sev": "C",
-    "t": 5580,
-    "cs": [
-     "JBU1902",
-     "ASA2089"
-    ],
-    "nm": 6.0,
-    "ft": 987,
-    "ph": "DC",
-    "sec": [
-     "LAS-L",
-     "LAS-L"
-    ],
-    "cause": "instruction",
-    "why": "Controller said \"JBU1902, descend and maintain 11000\" 180 s before (sector PSP-H)"
    }
   ],
   "B2": [
@@ -2211,7 +2272,7 @@
     "seed": 3000,
     "kind": "CLOSE",
     "sev": "C",
-    "t": 6144,
+    "t": 6148,
     "cs": [
      "SKW998",
      "JBU2199"
@@ -2276,7 +2337,7 @@
      "NKS851",
      "SWA1365"
     ],
-    "nm": 5.96,
+    "nm": 5.95,
     "ft": 913,
     "ph": "DC",
     "sec": [
@@ -2296,7 +2357,7 @@
      "NKS1988",
      "UAL2330"
     ],
-    "nm": 5.89,
+    "nm": 5.87,
     "ft": 887,
     "ph": "DC",
     "sec": [
@@ -2305,6 +2366,46 @@
     ],
     "cause": "instruction",
     "why": "Policy said \"UAL2330, climb and maintain FL350\" 4 s before (sector ZOA:SFO-L)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 6148,
+    "cs": [
+     "SKW998",
+     "JBU2199"
+    ],
+    "nm": 5.91,
+    "ft": 960,
+    "ph": "CC",
+    "sec": [
+     "ZLA:LAX-H",
+     "ZLA:LAX-H"
+    ],
+    "cause": "instruction",
+    "why": "Policy said \"JBU2199, climb and maintain FL320\" 48 s before (sector ZLA:LAX-L)"
+   },
+   {
+    "track": "regressions",
+    "seed": 3000,
+    "kind": "CLOSE",
+    "sev": "C",
+    "t": 6224,
+    "cs": [
+     "DAL1606",
+     "DAL1487"
+    ],
+    "nm": 5.59,
+    "ft": 960,
+    "ph": "DC",
+    "sec": [
+     "ZLA:LAX-L",
+     "ZLA:LAX-L"
+    ],
+    "cause": "instruction",
+    "why": "Policy said \"DAL1606, descend and maintain FL220\" 44 s before (sector ZLA:LAX-H)"
    },
    {
     "track": "tactical",
@@ -2438,7 +2539,7 @@
      "SKW142",
      "UAL2142"
     ],
-    "nm": 5.69,
+    "nm": 5.68,
     "ft": 880,
     "ph": "DR",
     "sec": [
@@ -2618,7 +2719,7 @@
      "SKW2611",
      "ASA2943"
     ],
-    "nm": 5.82,
+    "nm": 5.8,
     "ft": 980,
     "ph": "DR",
     "sec": [
@@ -2718,7 +2819,7 @@
      "UAL2679",
      "SKW1689"
     ],
-    "nm": 5.85,
+    "nm": 5.84,
     "ft": 980,
     "ph": "RC",
     "sec": [
@@ -2758,7 +2859,7 @@
      "UAL997",
      "JBU2514"
     ],
-    "nm": 5.92,
+    "nm": 5.91,
     "ft": 860,
     "ph": "DR",
     "sec": [
@@ -3280,7 +3381,7 @@
      "ASA2745",
      "SWA636"
     ],
-    "nm": 5.94,
+    "nm": 5.93,
     "ft": 987,
     "ph": "DC",
     "sec": [
@@ -3360,7 +3461,7 @@
      "NKS1866",
      "JBU1028"
     ],
-    "nm": 5.92,
+    "nm": 5.91,
     "ft": 860,
     "ph": "DR",
     "sec": [
@@ -3375,13 +3476,13 @@
     "seed": 2002,
     "kind": "CLOSE",
     "sev": "C",
-    "t": 5372,
+    "t": 5376,
     "cs": [
      "UAL2179",
      "ASA2495"
     ],
     "nm": 5.34,
-    "ft": 480,
+    "ft": 327,
     "ph": "HH",
     "sec": [
      "LAX-L",
@@ -3440,7 +3541,7 @@
      "SWA1021",
      "SWA2748"
     ],
-    "nm": 4.43,
+    "nm": 4.42,
     "ft": 227,
     "ph": "DC",
     "sec": [
@@ -3838,6 +3939,36 @@
     "B2": 0,
     "B3": 0,
     "B2-noshield": 0
+   }
+  },
+  {
+   "id": "west-s3000-n150-m180-west",
+   "seed": 3000,
+   "n": 150,
+   "minutes": 180,
+   "found": [
+    {
+     "by": "B0",
+     "date": "2026-12-09",
+     "kind": "LOS",
+     "t": 6140,
+     "cs": [
+      "UAL1190",
+      "SKW998"
+     ],
+     "cause": "instruction",
+     "why": "Controller said \"UAL1190, descend and maintain FL270\" 20 s before (sector ZLA:LAX-H)"
+    }
+   ],
+   "region": "WEST",
+   "peak": true,
+   "supervisor": true,
+   "result": {
+    "B0": 1,
+    "B1": 0,
+    "B2": 0,
+    "B3": 0,
+    "B2-noshield": 40
    }
   }
  ],

@@ -84,8 +84,8 @@ def file_incidents(incidents, entrant, track, seed, n, minutes, region="ZLA", pe
         if not any(g["by"] == entrant and g["t"] == i["t"] and g["cs"] == i["cs"] for g in reg["found"]): reg["found"].append(f)
         sec = (i.get("sec") or [""])[0]; where = LESSONS.parent.parent / sec.split(":")[0] / "lessons" if ":" in sec else LESSONS
         where.mkdir(parents=True, exist_ok=True)                    # a WEST incident goes to the Center where it happened
-        lp = where / f'{datetime.date.today()}-{entrant.lower()}-{rid}-{"-".join(i["cs"]).lower()}.md'
-        if not lp.exists():
+        tail = f'{entrant.lower()}-{rid}-{"-".join(i["cs"]).lower()}.md'; lp = where / f"{datetime.date.today()}-{tail}"
+        if not any(LESSONS.parent.parent.glob(f"*/lessons/*-{tail}")):          # one lesson per incident, whatever day it was first filed
             lp.write_text(f"# {i['kind']} {' / '.join(i['cs'])} under {entrant}\n\n- Status: open. A fix needs a proposal, a passing "
                           f"benchmark (this regression included) and a person's approval.\n- Traffic: `{rid}` (seed {seed}, {n} flights in "
                           f"{minutes} min), regression `bench/regressions/{rid}.json`\n- What: {line(i)}\n- Cause class: `{i['cause']}`\n")

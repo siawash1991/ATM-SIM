@@ -19,7 +19,7 @@ TYPEMAP = {**dict.fromkeys("B737 B738 B739 B38M B39M B37M A319 A320 A20N A318 BC
            **dict.fromkeys("E170 E75L E75S E190 E195 E290 E295 CRJ7 CRJ9 CRJX CRJ2".split(), "E175"),
            **dict.fromkeys("B762 B763 B764 B772 B773 B77L B77W B788 B789 B78X A332 A333 A338 A339 A343 A346 A359 A35K A388 B744 B748 MD11".split(), "B789")}
 CS = re.compile(r"^[A-Z]{3}\d")                  # airline callsign (ICAO designator + number)
-BOX = {"WEST": (29.5, 43.0, -127.0, -101.0)}     # lat/lon prefilter; the Center boundaries decide
+BOX = {"WEST": (29.5, 43.0, -127.0, -101.0), "CONUS": (23.0, 50.5, -128.0, -65.0)}     # lat/lon prefilter; the Center boundaries decide
 
 
 class Cat:
@@ -163,10 +163,11 @@ def busiest(er, data, hours=3):
     return max(range(day0, day0 + 86400 - hours * 3600 + 1, 3600), key=lambda s: sum(s <= t < s + hours * 3600 for t in ts))
 
 
-def real_proximity(real, step=20, fl=24000):
+def real_proximity(real, er, step=20, fl=24000):
     """Pairs of real flights inside 5 NM and 800 ft, both at or above FL240 inside our Center segments (en route, where
     5 NM applies). 800, not 1000: aircraft on adjacent levels report 930-990 ft apart (25 ft steps, altimetry tolerance).
-    A sanity check of the data and of our airspace model, not a finding about real controllers."""
+    A sanity check of the data and of our airspace model, not a finding about real controllers. Distances as flown (er.true_nm)."""
+    G = SEP_NM + 1                                                    # grid cell: covers the projection's stretch (up to 2 %)
     end = max(r["track"][-1][0] for r in real.values()); pairs = {}
     for t in range(0, int(end) + 1, step):
         cell = {}
@@ -176,14 +177,14 @@ def real_proximity(real, step=20, fl=24000):
             j = next(i for i in range(1, len(tr)) if tr[i][0] >= t); p, q = tr[j - 1], tr[j]
             u = (t - p[0]) / max(q[0] - p[0], 1e-9)
             x, y, alt = p[1][0] + (q[1][0] - p[1][0]) * u, p[1][1] + (q[1][1] - p[1][1]) * u, p[2] + (q[2] - p[2]) * u
-            if alt >= fl: cell.setdefault((int(x // SEP_NM), int(y // SEP_NM)), []).append((cs, x, y, alt))
+            if alt >= fl: cell.setdefault((int(x // G), int(y // G)), []).append((cs, x, y, alt))
         for (cx, cy), A in cell.items():
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
                     for a in A:
                         for b in cell.get((cx + dx, cy + dy), []):
-                            if a[0] < b[0] and math.dist(a[1:3], b[1:3]) < SEP_NM and abs(a[3] - b[3]) < SEP_FT - 200:
-                                k = (a[0], b[0]); nm = math.dist(a[1:3], b[1:3])
+                            if a[0] < b[0] and abs(a[3] - b[3]) < SEP_FT - 200 and (nm := er.true_nm(a[1:3], b[1:3])) < SEP_NM:
+                                k = (a[0], b[0])
                                 if k not in pairs or nm < pairs[k]["nm"]: pairs[k] = dict(t=t, nm=round(nm, 2), ft=round(abs(a[3] - b[3])))
     return pairs
 
@@ -280,11 +281,12 @@ if __name__ == "__main__":
     names = list(ENTRANTS) if a.brain == "all" else a.brain.split(",")
     with Pool(len(names)) as pool:
         res = {r[0]: r[1:] for r in pool.map(_one, [(nm, ENTRANTS[nm], a.region, a.day, start, a.hours) for nm in names])}
-    prox = real_proximity(real)
+    prox = real_proximity(real, er)
     print(table(res, specs, real, prox))
     from .ersim import export_web
     sims = [r[3] for r in res.values() if r[3]]
     for sim in sims: sim.er = er
-    export_web(sims, ROOT / "web" / "enroute_run_real.js", every=120, extra=dict(REAL=as_flown(er, specs, real, prox, a.day, start, 120)))
+    web = ROOT / "web" / ("enroute_run_real.js" if a.region == "WEST" else f"enroute_run_real_{a.region.lower()}.js")
+    export_web(sims, web, every=120, extra=dict(REAL=as_flown(er, specs, real, prox, a.day, start, 120)))
     (ROOT / "runs" / f"real_{a.region.lower()}.json").write_text(json.dumps(dict(day=a.day, start=start, hours=a.hours, flights=len(specs),
         cold_sua=sorted(cold), results={k: dict(m=m, vs=v, incidents=i) for k, (m, v, i, _) in res.items()}, real_pairs=[dict(a=k[0], b=k[1], **v) for k, v in prox.items()]), indent=1))

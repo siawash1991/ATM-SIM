@@ -9,7 +9,9 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 HARD_SUA = ("R", "W", "P")   # restricted, warning, prohibited: hard obstacles, always active.
 # ponytail: MOAs / alert areas are advisory for IFR here (real rule: IFR may transit an active MOA only with separation).
 R_NM = 3440.065
-REGIONS = {"WEST": ("ZLA", "ZOA", "ZAB")}   # v0.3: Los Angeles, Oakland and Albuquerque Centers in one world
+REGIONS = {"WEST": ("ZLA", "ZOA", "ZAB"),     # v0.3: Los Angeles, Oakland and Albuquerque Centers in one world
+           "CONUS": ("ZLA", "ZOA", "ZAB", "ZSE", "ZLC", "ZDV", "ZMP", "ZKC", "ZFW", "ZHU", "ZME", "ZID", "ZAU", "ZOB",
+                     "ZTL", "ZJX", "ZMA", "ZDC", "ZNY", "ZBW")}   # v0.5: all 20 Centers of the lower 48
 
 def _alt(val, uom, code):
     """FAA SUA altitude -> feet MSL. ponytail: AGL/SFC limits treated as MSL (terrain ignored)."""
@@ -27,6 +29,9 @@ def inside(p, poly):
 def seg_cross(p, q, a, b):
     def cr(o, u, v): return (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0])
     return cr(p, q, a) * cr(p, q, b) < 0 and cr(a, b, p) * cr(a, b, q) < 0
+
+def bbox(pts): xs, ys = [p[0] for p in pts], [p[1] for p in pts]; return min(xs), max(xs), min(ys), max(ys)
+def overlap(a, b): return a[0] <= b[1] and b[0] <= a[1] and a[2] <= b[3] and b[2] <= a[3]   # two bboxes touch
 
 def path_hits(path, poly):
     """True if a polyline enters a polygon (vertex inside or edge crossing)."""
@@ -60,19 +65,22 @@ class EnRoute:
             return out
         self.artcc, self.ids = artcc, ids
         arts = json.loads((DATA / f"{ids[0]}_artcc.geojson").read_text())["features"]   # every file holds all ARTCC outlines
-        owns = {i: [f for f in arts if f["properties"]["IDENT"] == i and f["properties"]["LOCAL_TYPE"] == "ARTCC_H"][0] for i in ids}
+        owns = {i: [f for f in arts if f["properties"]["IDENT"] == i and f["properties"]["LOCAL_TYPE"] == "ARTCC_H"] for i in ids}   # ZNY comes in two pieces
         outer = lambda g: g["coordinates"][0] if g["type"] == "Polygon" else g["coordinates"][0][0]
-        ring = [c for o in owns.values() for c in outer(o["geometry"])]
+        ring = [c for o in owns.values() for c in outer(o[0]["geometry"])]
         self.lat0 = sum(c[1] for c in ring) / len(ring); self.lon0 = sum(c[0] for c in ring) / len(ring)
         P = self.polys
-        self.bounds = {i: P(o["geometry"])[0] for i, o in owns.items()}   # high-altitude Center boundaries
+        self.bounds = {i: [r for f in o for r in P(f["geometry"])[0]] for i, o in owns.items()}   # high-altitude Center boundaries (pieces as even-odd rings)
         self.boundary = self.bounds[ids[0]]
-        self.neighbours = {f["properties"]["IDENT"]: P(f["geometry"]) for f in arts if f["properties"]["LOCAL_TYPE"] == "ARTCC_H"}
+        self.neighbours = defaultdict(list)
+        for f in arts:
+            if f["properties"]["LOCAL_TYPE"] == "ARTCC_H": self.neighbours[f["properties"]["IDENT"]] += P(f["geometry"])
         self.states = {f["properties"]["postal"]: P(f["geometry"]) for f in L("states")}
         self.sua = [dict(name=f["properties"]["NAME"], type=f["properties"]["TYPE_CODE"], polys=P(f["geometry"]),
                          floor=_alt(f["properties"]["LOWER_VAL"], f["properties"]["LOWER_UOM"], f["properties"]["LOWER_CODE"]),
                          ceil=_alt(f["properties"]["UPPER_VAL"], f["properties"]["UPPER_UOM"], f["properties"]["UPPER_CODE"]),
                          times=f["properties"]["TIMESOFUSE"]) for f in L("sua")]
+        for s in self.sua: s["bb"] = bbox([q for poly in s["polys"] for ring in poly for q in ring])   # cheap reject before the polygon test
         self.points = {}                                            # ident -> xy (navaids win over same-named fixes)
         for f in L("fixes") + L("navaids"): self.points[f["properties"]["IDENT"]] = self.xy(*f["geometry"]["coordinates"][:2])
         names = {(round(p[0], 1), round(p[1], 1)): k for k, p in self.points.items()}
@@ -103,6 +111,15 @@ class EnRoute:
         parts = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
         return [[[self.xy(*c[:2]) for c in ring] for ring in poly] for poly in parts]
 
+    def true_nm(self, a, b):
+        """Distance between two nearby points as flown. The projection is exact along the radius from its centre and
+        stretches the other direction by c/sin c (c = angular distance from the centre): up to 2 % at the edges of the
+        lower 48, which would let a 4.9 NM pair pass as 5.0."""
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; r = math.hypot(mx, my); dx, dy = b[0] - a[0], b[1] - a[1]
+        if r < 1e-9: return math.hypot(dx, dy)
+        c = r / R_NM; ux, uy = mx / r, my / r
+        return math.hypot(dx * ux + dy * uy, (dx * uy - dy * ux) * math.sin(c) / c)
+
     def in_center(self, p): return inside(p, self.boundary) if len(self.ids) == 1 else self.center_of(p) is not None
 
     def center_of(self, p, hint=None):
@@ -114,8 +131,8 @@ class EnRoute:
     def sua_hits(self, path, alt_ft, alt_hi=None):
         """Names of hard SUA areas a path passes through at alt_ft (or anywhere in the band alt_ft..alt_hi).
         ponytail: hard SUA is treated as always active (no schedule/NOTAM)."""
-        hi = alt_ft if alt_hi is None else alt_hi
-        return [s["name"] for s in self.sua if s["type"] in HARD_SUA and s["floor"] <= hi and alt_ft < s["ceil"] and any(path_hits(path, p) for p in s["polys"])]
+        hi = alt_ft if alt_hi is None else alt_hi; pb = bbox(path)
+        return [s["name"] for s in self.sua if s["type"] in HARD_SUA and s["floor"] <= hi and alt_ft < s["ceil"] and overlap(s["bb"], pb) and any(path_hits(path, p) for p in s["polys"])]
 
     def free_route(self, a, b, alt_ft, margin_nm=3.0, max_iter=8):
         """Shortest path a->b that avoids hard SUA active at alt_ft (a number or a list of altitudes) ("free route"): visibility graph around the
@@ -123,17 +140,18 @@ class EnRoute:
         ponytail: convex hulls are conservative for concave areas; exact polygons when the extra miles matter."""
         obstacles, path, alts = {}, [a, b], alt_ft if isinstance(alt_ft, (list, tuple)) else [alt_ft]
         for _ in range(max_iter):
+            pb = bbox(path)
             hit = [s for s in self.sua if s["type"] in HARD_SUA and s["name"] not in obstacles and any(s["floor"] <= x < s["ceil"] for x in alts)
-                   and any(path_hits(path, p) for p in s["polys"])]
+                   and overlap(s["bb"], pb) and any(path_hits(path, p) for p in s["polys"])]
             if not hit: return path, length(path)
             for s in hit:
                 h = hull([q for poly in s["polys"] for q in poly[0]]); cx = sum(q[0] for q in h) / len(h); cy = sum(q[1] for q in h) / len(h)
                 hh = [(q[0] + (q[0] - cx) / (d := math.dist(q, (cx, cy)) or 1) * margin_nm, q[1] + (q[1] - cy) / d * margin_nm) for q in h]
                 if not (inside(a, [hh]) or inside(b, [hh])): obstacles[s["name"]] = hh
-            hs = list(obstacles.values()); nodes = [a, b] + [q for h in hs for q in h]
+            hs = list(obstacles.values()); nodes = [a, b] + [q for h in hs for q in h]; hb = [bbox(h) for h in hs]
             def clear(p, q):
-                mid = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
-                return not any(inside(mid, [h]) or any(seg_cross(p, q, u, v) for u, v in zip(h, h[1:] + h[:1])) for h in hs)
+                mid, sb = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), bbox((p, q))
+                return not any(overlap(bb, sb) and (inside(mid, [h]) or any(seg_cross(p, q, u, v) for u, v in zip(h, h[1:] + h[:1]))) for h, bb in zip(hs, hb))
             dist, prev, pq = {0: 0.0}, {}, [(0.0, 0)]
             while pq:
                 d, i = heapq.heappop(pq)

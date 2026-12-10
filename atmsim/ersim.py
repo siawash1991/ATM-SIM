@@ -9,7 +9,7 @@ public), fuel from an OpenAP table by altitude, speed and phase (atmsim/fuel.py)
 import json, math, random
 from dataclasses import dataclass, field
 from .sim import Instr
-from .enroute import EnRoute, inside, path_hits, HARD_SUA
+from .enroute import EnRoute, inside, path_hits, HARD_SUA, bbox, overlap
 from .fuel import kg_per_h
 
 SEP_NM, SEP_FT = 5.0, 1000.0
@@ -21,7 +21,14 @@ STRATUM = 24000           # sector split: FL240 and above = high sector
 DT = 4.0
 ROD = 2300.0              # idle descent rate, fpm
 HOLD_R = 4.0              # holding circle radius, NM
-SECTOR_SEEDS = {"ZLA": ("KLAX", "KLAS", "KSAN", "KPSP"), "ZOA": ("KSFO", "KSMF", "KFAT"), "ZAB": ("KPHX", "KTUS", "KABQ")}   # sector areas per Center
+GRID_NM, VMAX = 40.0, 600.0   # spatial grid cell for neighbour queries; no flight is faster than VMAX kt (checked)
+SECTOR_SEEDS = {"ZLA": ("KLAX", "KLAS", "KSAN", "KPSP"), "ZOA": ("KSFO", "KSMF", "KFAT"), "ZAB": ("KPHX", "KTUS", "KABQ"),   # sector areas per Center
+                # v0.5: the other 17 Centers of the lower 48, areas named after their main airports (synthetic, not the real sectors)
+                "ZSE": ("KSEA", "KPDX", "KGEG"), "ZLC": ("KSLC", "KBOI"), "ZDV": ("KDEN", "KCOS"), "ZMP": ("KMSP", "KOMA", "KDSM"),
+                "ZKC": ("KMCI", "KSTL", "KTUL"), "ZFW": ("KDFW", "KOKC"), "ZHU": ("KIAH", "KSAT", "KMSY"), "ZME": ("KMEM", "KBNA"),
+                "ZID": ("KIND", "KCVG", "KCMH"), "ZAU": ("KORD", "KMKE", "KGRR"), "ZOB": ("KDTW", "KCLE", "KPIT", "KBUF"),
+                "ZTL": ("KATL", "KCLT", "KBHM"), "ZJX": ("KJAX", "KTPA", "KCHS"), "ZMA": ("KMIA", "KMCO", "KRSW"),
+                "ZDC": ("KIAD", "KPHL", "KRDU", "KORF"), "ZNY": ("KJFK", "KEWR"), "ZBW": ("KBOS", "KALB", "KPWM")}
 # type: (wake cat, cruise ground speed kt, cruise fuel flow kg/h, ceiling ft)  -- rough public figures, relative use only
 TYPES = {"B738": ("M", 450, 2500, 41000), "A321": ("M", 450, 2600, 39000), "E175": ("M", 430, 1800, 41000), "B789": ("H", 485, 5600, 43000)}
 FUEL_K = {"C": 2.0, "R": 1.0, "D": 0.35, "H": 1.1}   # phase multipliers on cruise fuel flow (climb/cruise/descent/hold)
@@ -74,6 +81,7 @@ class ErSim:
     def __init__(self, er: EnRoute, seed=0):
         self.er, self.rng, self.t = er, random.Random(seed), 0.0
         self.fl, self.queue, self.ev, self.frames, self.brain = {}, [], [], [], None
+        self._grid, self._near = None, {}                         # neighbour grid, rebuilt after anything moves or spawns
         self.fuel_curve = []                                         # [t, kg burnt so far by every flight], for the live counter on the map
         self.loss_open, self.sua_seen, self.near = set(), set(), {}   # near: pair -> closest approach while inside the alert band
         self.stats = dict(losses=0, sua_infringements=0, rejections=0, instructions=0, handoffs=0, mit_violations=0, min_mit_nm=99.0, entry_delay_min=0.0, release_delay_min=0.0)
@@ -87,6 +95,20 @@ class ErSim:
         self.supervisor = None                                       # optional: opens and closes sector positions with the traffic
         self.sua_box = [(s, min(p[0] for poly in s["polys"] for p in poly[0]), max(p[0] for poly in s["polys"] for p in poly[0]),
                          min(p[1] for poly in s["polys"] for p in poly[0]), max(p[1] for poly in s["polys"] for p in poly[0])) for s in er.sua if s["type"] in HARD_SUA]
+
+    def nearby(self, p, r):
+        """Active flights that may be within r NM of point p, in active() order: a superset, callers keep their exact test.
+        Replaces all-pairs loops (about 2,900 airliners airborne at the US peak)."""
+        if self._grid is None:
+            self._grid, self._near = {}, {}
+            for i, g in enumerate(self.active()):
+                assert g.gs <= VMAX, (g.cs, g.gs)
+                self._grid.setdefault((int(g.x // GRID_NM), int(g.y // GRID_NM)), []).append((i, g))
+        cx, cy, k = int(p[0] // GRID_NM), int(p[1] // GRID_NM), int(r // GRID_NM) + 1
+        key = (cx, cy, k)
+        if key not in self._near:
+            self._near[key] = [g for _, g in sorted((e for dx in range(-k, k + 1) for dy in range(-k, k + 1) for e in self._grid.get((cx + dx, cy + dy), ())), key=lambda e: e[0])]
+        return self._near[key]
 
     def log(self, type, **kw): self.ev.append({"t": round(self.t), "type": type, **kw})
     def think(self, role, text, **kw): self.log("think", role=role, text=text, **kw)   # a controller's reasoning, for the inspector
@@ -106,7 +128,7 @@ class ErSim:
         return f
 
     def _spawn(self, sp):
-        f = self._make(sp); self.fl[f.cs] = f
+        f = self._make(sp); self.fl[f.cs] = f; self._grid = None
         self.log("spawn", cs=f.cs, actype=f.actype, orig=f.orig, dest=f.dest, alt=round(f.alt), rfl=f.rfl, sector=f.sector)
 
     def sector_of(self, f):
@@ -127,7 +149,7 @@ class ErSim:
             alt = i.p["alt"]
             if not (1000 <= alt <= f.ceil) or alt % 1000: return "ALT_OUT_OF_BOUNDS"
             lo, hi = min(f.alt, alt), max(f.alt, alt)
-            for g in self.fl.values():   # never clear through/into a level occupied by traffic that is already within 5 NM
+            for g in self.nearby((f.x, f.y), SEP_NM):   # never clear through/into a level occupied by traffic that is already within 5 NM
                 if g is not f and not g.done and math.dist((f.x, f.y), (g.x, g.y)) < SEP_NM and lo - SEP_FT < g.alt < hi + SEP_FT and abs(alt - f.alt) > 1:
                     return "ALT_THROUGH_TRAFFIC"
         if i.type == "ALT" and i.p["alt"] < f.alt - 1:              # descending: the next 60 NM of route must be clear of hard SUA in the band
@@ -142,7 +164,8 @@ class ErSim:
             h = math.radians(f.hdg); cx, cy = f.x + HOLD_R * math.cos(h), f.y - HOLD_R * math.sin(h)
             circle = [(cx + HOLD_R * math.cos(k * math.pi / 8), cy + HOLD_R * math.sin(k * math.pi / 8)) for k in range(17)]
             lo, hi = min(f.alt, f.cleared), max(f.alt, f.cleared)
-            if any(s["type"] in HARD_SUA and s["floor"] < hi + 1 and s["ceil"] > lo and any(path_hits(circle, p) for p in s["polys"]) for s in self.er.sua): return "HOLD_IN_SUA"
+            cb = bbox(circle)
+            if any(s["type"] in HARD_SUA and s["floor"] < hi + 1 and s["ceil"] > lo and overlap(s["bb"], cb) and any(path_hits(circle, p) for p in s["polys"]) for s in self.er.sua): return "HOLD_IN_SUA"
         if i.type == "ROUTE":
             path = [(f.x, f.y)] + [tuple(q) for q in i.p["path"]]
             if math.dist(path[-1], f.path[-1]) > 0.5: return "ROUTE_ENDPOINT"            # hand-off point is agreed with the next unit
@@ -217,10 +240,12 @@ class ErSim:
                  rel_nm=[round(f.x - a[0], 2), round(f.y - a[1], 2)], hdg=round(f.hdg), ok=bool(not f.arr or f.alt <= HANDOFF_ALT + 500))
 
     def _monitor(self):
-        act = [f for f in self.fl.values() if not f.done]
+        act = self.active(); idx = {f.cs: i for i, f in enumerate(act)}
         for i, f in enumerate(act):
-            for g in act[i + 1:]:
+            for g in self.nearby((f.x, f.y), ALERT_NM):
+                if idx[g.cs] <= i: continue
                 k = (f.cs, g.cs); nm, ft = math.dist((f.x, f.y), (g.x, g.y)), abs(f.alt - g.alt)
+                if nm < ALERT_NM + 1: nm = self.er.true_nm((f.x, f.y), (g.x, g.y))   # as flown, not as projected
                 bad = nm < SEP_NM and ft < SEP_FT - 1
                 if bad and k not in self.loss_open:
                     self.loss_open.add(k); self.stats["losses"] += 1
@@ -249,7 +274,8 @@ class ErSim:
             sp = self.queue.pop(0)
             nf = self._make(sp) if self.brain else None                # upstream's own probe: no conflict within 3 min of entry
             if any(math.dist(sp["path"][0], (g.x, g.y)) < 2 * SEP_NM and abs(sp["alt"] - g.alt) < SEP_FT
-                   or nf and (self.brain.conflict(nf, g) or 999) <= 180 for g in self.active()):
+                   or nf and (self.brain.conflict(nf, g) or 999) <= 180
+                   for g in self.nearby(sp["path"][0], self.brain.reach(nf) if nf else 2 * SEP_NM)):
                 sp["at"] += 30; self.stats["entry_delay_min"] += 0.5; self.add(sp); break   # upstream keeps it until the hand-off is clean
             d = self.brain.release(self, sp) if sp.get("dep") and hasattr(self.brain, "release") else 0
             if d > 0:                                                # departure release time (TBFM-style ground delay)
@@ -259,6 +285,7 @@ class ErSim:
         if self.brain: self.brain.act(self)
         for f in list(self.fl.values()):
             if not f.done: self._move(f)
+        self._grid = None
         self._monitor()
         if int(self.t) % 20 == 0:
             self.frames.append([int(self.t)] + [[f.cs, round(f.x, 1), round(f.y, 1), round(f.alt / 100), round(f.gs), round(f.hdg), f.phase(), f.sector]
@@ -385,6 +412,8 @@ class B0:
 
     def conflict(self, f, g, cleared=None, hdg=None, spd=None, g_opt=None):
         if math.dist((f.x, f.y), (g.x, g.y)) > (f.gs + g.gs) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R: return None
+        cf, cg = f.cleared if cleared is None else cleared, (g_opt or {}).get("cleared", g.cleared)   # pos() moves each one monotonically toward its clearance
+        if max(min(g.alt, cg) - max(f.alt, cf), min(f.alt, cf) - max(g.alt, cg)) >= SEP_FT - 1: return None   # vertical bands never come within 1000 ft
         sep = SEP_NM + HOLD_R * (bool(f.hold) + bool(g.hold))       # a holder can be anywhere on its circle: one radius per holder
         for t in range(0, self.LOOK_S + 1, 10):
             a, b = self.pos(f, t, cleared, hdg, spd), self.pos(g, t, **(g_opt or {}))
@@ -395,7 +424,16 @@ class B0:
         return None
 
     def clean(self, sim, f, cleared=None, hdg=None, spd=None):
-        return all(self.conflict(f, g, cleared, hdg, spd) is None for g in sim.active() if g is not f)
+        return all(self.conflict(f, g, cleared, hdg, spd) is None for g in self.near(sim, f) if g is not f)
+
+    def reach(self, f): return (f.gs + VMAX) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R   # conflict() returns None beyond this
+    def near(self, sim, f): return sim.nearby((f.x, f.y), self.reach(f))
+    def pairs(self, sim, act):
+        """The pairs (f, g) of the all-pairs loop that can conflict, in the same order."""
+        idx = {f.cs: i for i, f in enumerate(act)}
+        for i, f in enumerate(act):
+            for g in self.near(sim, f):
+                if idx.get(g.cs, -1) > i: yield f, g
 
     def say_alt(self, sim, f, alt, why):
         verb = "climb and maintain" if alt > f.alt + 1 else "descend and maintain" if alt < f.alt - 1 else "maintain"
@@ -482,10 +520,9 @@ class B0:
         act, self.busy = sim.active(), set()
         for f in act: self.update_want(sim, f)
         self.meter(sim)
-        for i, f in enumerate(act):                                  # safety first
-            for g in act[i + 1:]:
-                if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
-                    sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
+        for f, g in self.pairs(sim, act):                            # safety first
+            if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
         for f in act:                                                # then move toward intent when the probe is clean
             if abs(f.cleared - f.want) < 1 or f.cs in self.busy: continue
             step = 1000 if f.want > f.cleared else -1000
@@ -682,7 +719,7 @@ class B1(B0):
         """Keep a climb/descent continuous: give the level traffic in the way a small offset or speed change instead.
         Succeeds only if, afterwards, the full climb/descent and every moved aircraft probe clean."""
         moves = []
-        for g in sim.active():
+        for g in self.near(sim, f):
             if g is f or self.conflict(f, g, cleared=alt) is None: continue
             if g.vs() != 0 or g.hold or g.cs in self.busy: return False
             for kind, v in (("S", round(g.gs - 30)), ("V", (g.hdg + 20) % 360), ("V", (g.hdg - 20) % 360), ("S", round(g.gs - 60))):
@@ -719,10 +756,9 @@ class B1(B0):
         if tick:
             for f in act: self.replan(sim, f)
         for f in act: self.update_want(sim, f)
-        for i, f in enumerate(act):
-            for g in act[i + 1:]:
-                if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
-                    sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
+        for f, g in self.pairs(sim, act):
+            if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
+                sim.think(f.sector, f"Probe: {f.cs} and {g.cs} lose separation in {tc} s. Resolving.", cs=[f.cs, g.cs]); self.resolve(sim, f, g)
         for f in act:
             if abs(f.cleared - f.want) < 1 or f.cs in self.busy: continue
             if not self.clean(sim, f, cleared=f.want) and self.make_room(sim, f, f.want): self.say_alt(sim, f, f.want, "cco/cdo"); continue
