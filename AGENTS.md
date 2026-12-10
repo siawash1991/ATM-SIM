@@ -40,12 +40,14 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - `facilities/<ID>/lessons/<YYYY-MM-DD>-<entrant>-<regression id>-<callsigns>.md`: one lesson per incident.
 - `runs/er_<brain>_s<seed>/`: one Center run (git-ignored).
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 
 - v0.1.0 released (DOI 10.5281/zenodo.24906562): Phase 0, E1-E5, B0-B3.
 - v0.2.0 released 2026-12-09 (DOI 10.5281/zenodo.25018144): this folder layout, facility folders, oversight agent, ATM-Bench,
   agent inspector on the web map, two hold fixes found by oversight. Open lessons: B0 climb into descending traffic
   (kept, B0 is the reference). SCT Approach: 0 losses in 3,228 Center-to-gate arrivals (60 seeds x 4 brains) after the
   speed probe, CLIMB, ILS gate and RESEQUENCE fixes.
-- Next: more Centers (ZOA, ZAB, ZDV) with Center-to-Center hand-offs and a supervisor that opens and closes sectors;
-  real traffic replayed from ADS-B with a delay; language-model layer (flow manager, radio SLM). See `docs/concept.md`.
+- v0.3.0 released 2026-12-10: three Centers in one world (WEST: ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor,
+  OpenAP fuel table, west benchmark track (B1-B3 0 safety events). Open: synthetic sectors overload at the peak, no LOAs.
+- Next: real traffic replayed from ADS-B with a delay (v0.4, needs download approval); all CONUS Centers (v0.5);
+  language-model layer (flow manager, radio SLM) (v0.6). See `docs/concept.md`.
