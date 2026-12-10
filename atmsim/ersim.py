@@ -907,19 +907,26 @@ def compare_table(er, seeds, n, minutes, brains=None):
     return "\n".join(out)
 
 
-def export_web(sims, out, every=20, extra=None):
-    """All runs (same seed, different brains) into one file, so the viewer can switch brains. every: seconds between frames."""
-    out.write_text("window.ERRUNS=" + json.dumps({**web_runs(sims, every), **(extra or {})}, separators=(",", ":")) + ";\n")
+def export_web(sims, out, every=20, extra=None, split=False):
+    """All runs (same seed, different brains) into one file, so the viewer can switch brains. every: seconds between frames.
+    split: frames, events and routes go to one file per run, which the viewer loads when that run is picked (CONUS: one file
+    would be 56 MB)."""
+    runs = {**web_runs(sims, every, cap=None if split else 12000), **(extra or {})}
+    for k, r in runs.items() if split else ():
+        part = {p: r.pop(p) for p in ("frames", "events", "routes")}
+        r["end"], r["part"] = part["frames"][-1][0], f"{out.stem}_{k}.js"
+        (out.parent / r["part"]).write_text(f"Object.assign(ERRUNS.{k}," + json.dumps(part, separators=(",", ":")) + ");\n")
+    out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
 
 
-def web_runs(sims, every):
+def web_runs(sims, every, cap=12000):
     from .oversight import review
     runs = {}
     for sim in sims:
         frames = [fr for fr in sim.frames if fr[0] % every == 0]
         instr = [e for e in sim.ev if e["type"] in ("instr", "think", "separation_loss", "nmac", "close_call", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
         sup = sim.supervisor
-        runs[type(sim.brain).__name__] = dict(frames=frames, fuel=[p for p in sim.fuel_curve if p[0] % every == 0], events=instr[:12000], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
+        runs[type(sim.brain).__name__] = dict(frames=frames, fuel=[p for p in sim.fuel_curve if p[0] % every == 0], events=instr[:cap], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
                                               incidents=review(sim.ev), routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
     return runs
 

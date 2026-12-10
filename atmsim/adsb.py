@@ -287,6 +287,6 @@ if __name__ == "__main__":
     sims = [r[3] for r in res.values() if r[3]]
     for sim in sims: sim.er = er
     web = ROOT / "web" / ("enroute_run_real.js" if a.region == "WEST" else f"enroute_run_real_{a.region.lower()}.js")
-    export_web(sims, web, every=120, extra=dict(REAL=as_flown(er, specs, real, prox, a.day, start, 120)))
+    export_web(sims, web, every=120, extra=dict(REAL=as_flown(er, specs, real, prox, a.day, start, 120)), split=a.region == "CONUS")
     (ROOT / "runs" / f"real_{a.region.lower()}.json").write_text(json.dumps(dict(day=a.day, start=start, hours=a.hours, flights=len(specs),
         cold_sua=sorted(cold), results={k: dict(m=m, vs=v, incidents=i) for k, (m, v, i, _) in res.items()}, real_pairs=[dict(a=k[0], b=k[1], **v) for k, v in prox.items()]), indent=1))

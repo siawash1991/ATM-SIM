@@ -91,7 +91,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
 <script>
 const Q = new URLSearchParams(location.search).get("r"), US = Q === "us", REAL = Q === "real" || US;   // ?r=west: three Centers (v0.3); ?r=real: real traffic (v0.4); ?r=us: all 20 Centers (v0.5)
 const REGION = US ? "conus" : Q === "west" || REAL ? "west" : "";
-document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REAL ? "_real" + (US ? "_conus" : "") : REGION && "_" + REGION}.js"><\/script>`);
+document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REAL ? "_real" + (US ? "_conus" : "") : REGION && "_" + REGION}.js"><\/script>` + (US ? `<script src="enroute_run_real_conus_REAL.js"><\/script>` : ""));   // US: one file per run, the rest load when picked
 </script>
 <script>
 if (REAL) document.getElementById("realnote").hidden = false;
@@ -174,7 +174,10 @@ if (R) {
   document.getElementById("traffic").hidden = false;
   const bs = document.getElementById("brain"), bd = document.getElementById("bdesc");
   bs.innerHTML = Object.keys(RUNS).map(k => `<option ${RUNS[k] === R ? "selected" : ""}>${k}</option>`).join("");
-  bs.onchange = () => { R = RUNS[bs.value]; bd.textContent = BDESC[bs.value] || ""; pick = null; savings(); sl.max = endT(); T = Math.min(T, +sl.max); ui(); draw(); };
+  bs.onchange = () => { const k = bs.value;
+    if (!RUNS[k].frames) { bs.disabled = true; bd.textContent = "loading…"; const s = document.createElement("script"); s.src = RUNS[k].part;
+      s.onload = () => { bs.disabled = false; bs.onchange(); }; s.onerror = () => { bs.disabled = false; bd.textContent = "could not load " + RUNS[k].part; }; document.head.append(s); return; }
+    R = RUNS[k]; bd.textContent = BDESC[bs.value] || ""; pick = null; savings(); sl.max = endT(); T = Math.min(T, +sl.max); ui(); draw(); };
   bd.textContent = BDESC[R.brain] || "";
   const sl = document.getElementById("sl"), clk = document.getElementById("clk"), feed = document.getElementById("feed"), pb = document.getElementById("play");
   T = R.frames[0][0]; sl.min = T; sl.max = endT();
@@ -196,7 +199,7 @@ if (R) {
     ATL: "Atlanta", CLT: "Charlotte", BHM: "Birmingham", JAX: "Jacksonville", TPA: "Tampa", CHS: "Charleston", MIA: "Miami", MCO: "Orlando", RSW: "Fort Myers", IAD: "Washington Dulles",
     PHL: "Philadelphia", RDU: "Raleigh-Durham", ORF: "Norfolk", JFK: "New York JFK", EWR: "Newark", BOS: "Boston", ALB: "Albany", PWM: "Portland (Maine)" }, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const SEV = { A: "near mid-air collision", B: "loss of separation / SUA", C: "close call", D: "no clean fix / refused" };
-  function endT() { const e = r => r.frames[r.frames.length - 1][0]; return Math.max(e(R), R.fuel && RUNS.B0 ? e(RUNS.B0) : 0); }   // until B0 lands its last flight, so the counter reaches the full saving
+  function endT() { const e = r => r.end ?? r.frames[r.frames.length - 1][0]; return Math.max(e(R), R.fuel && RUNS.B0 ? e(RUNS.B0) : 0); }   // until B0 lands its last flight, so the counter reaches the full saving
   function fuelAt(r, t) { const c = r.fuel, st = c.length > 1 ? c[1][0] - c[0][0] : 20; return c[Math.max(0, Math.min(c.length - 1, Math.floor((t - c[0][0]) / st)))][1]; }
   function live() {   // running fuel saved vs B0 on the same flights, up to the clock
     const el = document.getElementById("live"), b0 = RUNS.B0;
