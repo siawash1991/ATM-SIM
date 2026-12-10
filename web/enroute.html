@@ -50,6 +50,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
       <div class="ctl"><input id="sl" type="range" min="0" step="20" value="0"></div>
       <div class="note"><span class="C">climb</span> · <span class="R">level</span> · <span class="D">descent</span> · <span class="H">holding</span> · click an aircraft for its route</div>
       <div id="follow" class="note"></div>
+      <div id="live" class="note" aria-live="off"></div>
       <div id="save" class="note"></div>
       <details class="note"><summary>How is this computed?</summary>Both brains fly exactly the same flights (same seed). Fuel per
       flight comes from a table built with <a href="https://openap.dev">OpenAP</a> (TU Delft, open aircraft performance model):
@@ -169,23 +170,31 @@ if (R) {
   document.getElementById("traffic").hidden = false;
   const bs = document.getElementById("brain"), bd = document.getElementById("bdesc");
   bs.innerHTML = Object.keys(RUNS).map(k => `<option ${RUNS[k] === R ? "selected" : ""}>${k}</option>`).join("");
-  bs.onchange = () => { R = RUNS[bs.value]; bd.textContent = BDESC[bs.value] || ""; pick = null; savings(); sl.max = R.frames[R.frames.length - 1][0]; T = Math.min(T, +sl.max); ui(); draw(); };
+  bs.onchange = () => { R = RUNS[bs.value]; bd.textContent = BDESC[bs.value] || ""; pick = null; savings(); sl.max = endT(); T = Math.min(T, +sl.max); ui(); draw(); };
   bd.textContent = BDESC[R.brain] || "";
   const sl = document.getElementById("sl"), clk = document.getElementById("clk"), feed = document.getElementById("feed"), pb = document.getElementById("play");
-  T = R.frames[0][0]; sl.min = T; sl.max = R.frames[R.frames.length - 1][0];
+  T = R.frames[0][0]; sl.min = T; sl.max = endT();
   const ks = Object.keys(RUNS), num = v => typeof v === "number" ? +v.toFixed(2) : v;
   document.getElementById("met").innerHTML = `<caption>One column per brain, one row per metric</caption><thead><tr><td></td>${ks.map(k => `<th scope="col">${k}</th>`).join("")}</tr></thead><tbody>` +
     [...new Set(ks.flatMap(k => Object.keys(RUNS[k].metrics)))].map(m => `<tr><th scope="row">${m}</th>${ks.map(k => `<td>${num(RUNS[k].metrics[m] ?? "-")}</td>`).join("")}</tr>`).join("") + "</tbody>";
   const fmt = t => `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const tfmt = t => RUNS.REAL ? fmt((t + RUNS.REAL.metrics.start_s) % 86400) + " UTC" : fmt(t);   // real traffic: wall-clock UTC
   function ui() {
-    sl.value = T; clk.textContent = tfmt(T); agents(); inspect();
+    sl.value = T; clk.textContent = tfmt(T); agents(); inspect(); live();
     const evs = R.events.filter(e => e.t <= T && e.t > T - 600 && e.type !== "spawn").slice(-14).reverse();
     feed.innerHTML = evs.filter(e => e.type !== "think").map(e => `<div class="${e.type === "separation_loss" || e.type === "nmac" ? "H" : e.type === "close_call" ? "D" : ""}">${tfmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
       e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="index.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ${REGION ? "the region" : "ZLA"}` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
   }
   const SECT = { LAX: "Los Angeles", LAS: "Las Vegas", SAN: "San Diego", PSP: "Palm Springs", SFO: "San Francisco", SMF: "Sacramento", FAT: "Fresno", PHX: "Phoenix", TUS: "Tucson", ABQ: "Albuquerque" }, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const SEV = { A: "near mid-air collision", B: "loss of separation / SUA", C: "close call", D: "no clean fix / refused" };
+  function endT() { const e = r => r.frames[r.frames.length - 1][0]; return Math.max(e(R), R.fuel && RUNS.B0 ? e(RUNS.B0) : 0); }   // until B0 lands its last flight, so the counter reaches the full saving
+  function fuelAt(r, t) { const c = r.fuel, st = c.length > 1 ? c[1][0] - c[0][0] : 20; return c[Math.max(0, Math.min(c.length - 1, Math.floor((t - c[0][0]) / st)))][1]; }
+  function live() {   // running fuel saved vs B0 on the same flights, up to the clock
+    const el = document.getElementById("live"), b0 = RUNS.B0;
+    if (!b0 || !b0.fuel || !R.fuel || R === b0) { el.innerHTML = ""; return; }
+    const kg = fuelAt(b0, T) - fuelAt(R, T);
+    el.innerHTML = `Fuel ${kg >= 0 ? "saved" : "extra"} so far, ${R.brain} vs B0 (today's control), same flights: <b>${Math.abs(kg).toLocaleString()} kg</b> · CO₂ <b>${Math.round(Math.abs(kg) * 3.16).toLocaleString()} kg</b>`;
+  }
   function savings() {
     const ref = RUNS.REAL ? "REAL" : "B0", b0 = RUNS[ref] && RUNS[ref].metrics, m = R.metrics, el = document.getElementById("save");
     if (R.brain === "REAL") { el.innerHTML = `The real flights as flown on ${m.day}, from ADS-B: ${m.flights} airliner flights, fuel ${Math.round(m.fuel_t * 1000).toLocaleString()} kg (estimate: same OpenAP table, real altitudes and speeds). Switch the brain to see the same flights flown by a simulated controller.`; return; }

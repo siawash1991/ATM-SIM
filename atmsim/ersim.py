@@ -74,6 +74,7 @@ class ErSim:
     def __init__(self, er: EnRoute, seed=0):
         self.er, self.rng, self.t = er, random.Random(seed), 0.0
         self.fl, self.queue, self.ev, self.frames, self.brain = {}, [], [], [], None
+        self.fuel_curve = []                                         # [t, kg burnt so far by every flight], for the live counter on the map
         self.loss_open, self.sua_seen, self.near = set(), set(), {}   # near: pair -> closest approach while inside the alert band
         self.stats = dict(losses=0, sua_infringements=0, rejections=0, instructions=0, handoffs=0, mit_violations=0, min_mit_nm=99.0, entry_delay_min=0.0, release_delay_min=0.0)
         self.last_handoff = {}
@@ -262,6 +263,7 @@ class ErSim:
         if int(self.t) % 20 == 0:
             self.frames.append([int(self.t)] + [[f.cs, round(f.x, 1), round(f.y, 1), round(f.alt / 100), round(f.gs), round(f.hdg), f.phase(), f.sector]
                                                 for f in self.fl.values() if not f.done])
+            self.fuel_curve.append([int(self.t), round(sum(f.s["fuel_kg"] for f in self.fl.values()))])
         self.t += DT
 
     def active(self): return [f for f in self.fl.values() if not f.done]
@@ -846,7 +848,7 @@ def web_runs(sims, every):
         frames = [fr for fr in sim.frames if fr[0] % every == 0]
         instr = [e for e in sim.ev if e["type"] in ("instr", "think", "separation_loss", "nmac", "close_call", "sua_infringement", "rejected", "unresolved", "handoff_tracon", "exit_center", "spawn")]
         sup = sim.supervisor
-        runs[type(sim.brain).__name__] = dict(frames=frames, events=instr[:12000], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
+        runs[type(sim.brain).__name__] = dict(frames=frames, fuel=[p for p in sim.fuel_curve if p[0] % every == 0], events=instr[:12000], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
                                               incidents=review(sim.ev), routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
     return runs
 
