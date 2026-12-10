@@ -9,7 +9,7 @@ AI agents control traffic from the en-route Center to the gate. The long-term qu
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
 continuous descent, without losing separation, and how much does that buy over today's sector-by-sector control?
 
-Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
+Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [real traffic (ADS-B)](https://atm-sim-sigma.vercel.app/enroute.html?r=real) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
 
 New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of this repository and which folder to read for which task.
 
@@ -28,6 +28,7 @@ New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of thi
 | E5 | Center → gate: ZLA hand-offs to the KSAN TRACON feed the Phase 0 chain (approach, tower, ground, ramp); en-route map links each arrival to the approach replay | **Done** |
 | v0.2 | Folder layout (map + rooms), facility folders with lessons, oversight agent, ATM-Bench (tactical, stress, regressions) with a leaderboard, agent inspector on the map | **Done** |
 | v0.3 | Three Centers in one world (ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor that opens and closes positions, OpenAP fuel model, west benchmark track | **Done** |
+| v0.4 | Real traffic: one day of adsb.lol ADS-B flown by every brain, compared with the flights as really flown | **Done** |
 
 ## Quickstart (Phase 0)
 
@@ -45,6 +46,8 @@ python3 -m atmsim.bench                         # v0.2: ATM-Bench, every brain o
 python3 -m atmsim.oversight --brain b1 --seed 0  # v0.2: oversight report for one run
 python3 fetch_enroute.py ZOA && python3 fetch_enroute.py ZAB   # v0.3: two more Centers (~2 MB each, rate-limited)
 python3 -m atmsim.enroute WEST                  # v0.3: three-Center world -> web/enroute_west.js
+gh release download v2026.12.09-planes-readsb-prod-0 -R adsblol/globe_history_2026 -D data/adsblol   # v0.4: one day, 3.6 GB
+python3 -m atmsim.adsb extract && python3 -m atmsim.adsb run   # real flights -> web/enroute_run_real.js (~25 min)
 python3 -m atmsim.ersim --region WEST --n 150 --minutes 180 --peak --supervisor   # -> web/enroute_run_west.js
 python3 run.py --enroute runs/er_b1_s0         # E5: the KSAN arrivals of that Center run, flown on to the gate -> web/replay.js
 
@@ -243,6 +246,42 @@ flights in 180 min with demand peaking mid-window ([map](https://atm-sim-sigma.v
   sectors are synthetic and far fewer than the real ones; a real facility would also hold departures on the ground (flow
   management, planned for the language-model layer). B0 keeps its known weakness (a climb into descending traffic, now also
   in ZLA's Los Angeles high sector); Centers hand off without letters of agreement (no boundary restrictions yet).
+
+**Real traffic (v0.4)**: the brains now fly real flights. One day of ADS-B history from [adsb.lol](https://adsb.lol)
+(ODbL; 9 December 2026, 3.6 GB, about 72,700 aircraft) is streamed once and cut down to the 6,740 airliner legs that crossed
+ZLA, ZOA or ZAB (`python3 -m atmsim.adsb extract`). The busiest 3 hours (14:00 to 17:00 UTC) give 1,168 flights: each keeps
+its real callsign, type (mapped to the four sim types), entry time, entry point and altitude, highest level, and its flown
+route simplified to 2 NM. Every brain flies these flights; the same flights *as really flown* are the reference
+(`python3 -m atmsim.adsb run`, about 25 min; [map](https://atm-sim-sigma.vercel.app/enroute.html?r=real), where "REAL"
+replays the real tracks next to each brain).
+
+| 1,168 real flights, 9 Dec 2026 14-17 UTC, three Centers | B3 | B2 | B1 | B0 | As flown |
+|---|---|---|---|---|---|
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 7 | 0 pairs inside 5 NM / 800 ft at FL240+ |
+| Fuel (OpenAP, kg per flight) | 2743 | 2790 | 2873 | 3062 | 2668 |
+| Track miles, vs as flown | 0.992 | 1.000 | 1.019 | 1.047 | 1 |
+| Time in the region, vs as flown | 0.999 | 1.019 | 1.049 | 1.107 | 1 |
+| Holding (min per flight) | 0.01 | 0.98 | 2.26 | 5.15 | - |
+| Instructions per flight | 6.2 | 6.3 | 6.5 | 8.7 | - |
+| Arrival gaps under 4.5 NM at the TRACON hand-off | 60 | 34 | 23 | 42 | - |
+
+- On the same real flights B3 burns 10.4 % less fuel than B0 (today's style in this simulator), with no loss of separation;
+  the shield-less ablation has 629 losses. B2 and B3 were trained only on synthetic ZLA traffic.
+- The sim does **not** beat the real controllers: B3 is 2.8 % above the flights as flown. That gap is mostly our model, not
+  control: split by phase (first hour, B3 vs real), cruise fuel agrees within 0.3 %, but the sim climbs more slowly than a
+  real jet (7.1 vs 6.5 min, about +60 kg per flight) and descends faster. Wind and the sim's speed schedule explain under
+  0.2 %. Brain against brain on the same flights is the fair comparison; sim against real is a calibration check.
+- Airspace that day: 50 of the 167 restricted, warning and prohibited areas were crossed by real flights and are taken as
+  inactive (no NOTAM feed; the flown tracks are the evidence). The other 117 stay active. Before this, real routes counted
+  hundreds of false "infringements".
+- Our first check of the real data showed 110 "losses" between real flights: every one was two aircraft on adjacent levels
+  reporting 930 to 990 ft apart (25 ft steps, altimetry tolerance). With an 800 ft threshold there are none.
+- Not good enough yet: real traffic is far denser than our synthetic samples (one supervisor position peaks at 111
+  aircraft; all 20 synthetic sectors stay open and positions spend about 1,400 to 1,750 minutes over capacity; the real
+  Centers have several times more sectors). B3 leaves more short arrival gaps at the TRACON hand-off than B1 (60 vs 23).
+  B0 has one loss (Oakland, San Francisco low sector, a descent clearance into level traffic), 7 SUA entries, and two
+  Phoenix arrivals stuck in a hold/resume loop that never finish. Airliners only (business jets, turboprops and GA are left
+  out), no wind, and one day and one window: a single sample, not a benchmark track yet.
 
 Python 3.10+, standard library only (torch is needed only to retrain B2 / B3). Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.

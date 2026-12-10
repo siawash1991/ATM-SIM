@@ -12,8 +12,10 @@ Do not load: training code, `runs/`, `bench/regressions/`.
 | `bench.html` + `bench.js` | ATM-Bench leaderboard | `python3 -m atmsim.bench` |
 | `enroute.js` | ZLA world geometry | `python3 -m atmsim.enroute` |
 | `enroute_run.js` | seed-0 runs of every brain, with reasoning and incidents | `python3 -m atmsim.ersim --seed 0` |
+| `enroute_west.js`, `enroute_run_west.js` | three Centers (`?r=west`) | `python3 -m atmsim.enroute WEST`, `python3 -m atmsim.ersim --region WEST --peak --supervisor` |
+| `enroute_run_real.js` | real traffic (`?r=real`): every brain on 3 h of real flights, plus the flights as flown ("REAL") | `python3 -m atmsim.adsb run` |
 
-`replay.js`, `enroute.js`, `enroute_run.js` contain OSM/FAA-derived data: git-ignored, built locally, deployed.
+`replay.js`, `enroute*.js` contain OSM/FAA/ADS-B-derived data: git-ignored, built locally, deployed. ADS-B is ODbL (adsb.lol).
 
 ## Rules
 

@@ -834,8 +834,12 @@ def compare_table(er, seeds, n, minutes, brains=None):
     return "\n".join(out)
 
 
-def export_web(sims, out, every=20):
+def export_web(sims, out, every=20, extra=None):
     """All runs (same seed, different brains) into one file, so the viewer can switch brains. every: seconds between frames."""
+    out.write_text("window.ERRUNS=" + json.dumps({**web_runs(sims, every), **(extra or {})}, separators=(",", ":")) + ";\n")
+
+
+def web_runs(sims, every):
     from .oversight import review
     runs = {}
     for sim in sims:
@@ -844,7 +848,7 @@ def export_web(sims, out, every=20):
         sup = sim.supervisor
         runs[type(sim.brain).__name__] = dict(frames=frames, events=instr[:12000], region=sim.er.artcc, positions=sup.timeline if sup else None, cap=sup.CAP if sup else None, metrics={**sim.summary(), **getattr(sim.brain, "b2", {})}, brain=type(sim.brain).__name__,
                                               incidents=review(sim.ev), routes={f.cs: [[round(p[0], 1), round(p[1], 1)] for p in f.path] for f in sim.fl.values()})
-    out.write_text("window.ERRUNS=" + json.dumps(runs, separators=(",", ":")) + ";\n")
+    return runs
 
 
 if __name__ == "__main__":

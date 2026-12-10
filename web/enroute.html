@@ -38,7 +38,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
 </style>
 </head>
 <body>
-<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="index.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
+<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="enroute.html?r=real">Real traffic →</a><a href="index.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
 <div class="wrap">
   <canvas id="map"></canvas>
   <aside>
@@ -55,7 +55,13 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
       flight comes from a table built with <a href="https://openap.dev">OpenAP</a> (TU Delft, open aircraft performance model):
       fuel flow by aircraft type, altitude, true airspeed and phase (climb, level, idle descent), at one reference mass per
       type, no wind. CO₂ = 3.16 kg per kg of fuel. The figure compares brains in this simulator; it is an estimate, not a
-      claim about real flights. Source: <a href="https://github.com/siawash1991/ATM-SIM/blob/main/atmsim/fuel.py">atmsim/fuel.py</a>.</details>
+      claim about real flights. Source: <a href="https://github.com/siawash1991/ATM-SIM/blob/main/atmsim/fuel.py">atmsim/fuel.py</a>.
+      <span id="realnote" hidden><br><br>Real traffic: every airliner that crossed the three Centers on 9 December 2026, 14:00 to 17:00
+      UTC, from <a href="https://adsb.lol">adsb.lol</a> ADS-B history (ODbL). Each brain flies the same flights from their real
+      entry time and point along their real route (simplified to 2 NM); REAL is the flights as really flown, with fuel from the
+      same table. Restricted areas that real flights crossed are taken as inactive that day. The sim's climb is slower than a real
+      jet's, so sim vs REAL is mostly a model gap (about +3 % for B3); brain vs brain on the same flights is the fair comparison.
+      Source: <a href="https://github.com/siawash1991/ATM-SIM/blob/main/atmsim/adsb.py">atmsim/adsb.py</a>.</span></details>
       <h2>Agents · click one to see its traffic, reasoning and instructions</h2>
       <div id="agents" class="chips" role="group" aria-label="Controller and oversight agents"></div>
       <div id="agent" aria-live="polite"></div>
@@ -77,16 +83,18 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
     <p class="note">The gap between the green and blue lines is the headroom a single planner ("one brain") flying near-direct
     routes could recover. All SUA is treated as active, airways as two-way, and SIDs/STARs are ignored; see
     <a href="https://github.com/siawash1991/ATM-SIM/blob/main/docs/concept.md">concept</a>.</p>
-    <p class="note">Data: FAA ADDS (US Government, not for navigation), Natural Earth, OurAirports. Research prototype, not for operational use.</p>
+    <p class="note">Data: FAA ADDS (US Government, not for navigation), Natural Earth, OurAirports; real traffic: ADS-B © <a href="https://adsb.lol">adsb.lol</a> contributors, ODbL. Research prototype, not for operational use.</p>
     <p class="note">ATM-SIM by <b>Siavash Dehnavi</b> &middot; <a href="https://github.com/siawash1991/ATM-SIM">source on GitHub</a> (Apache-2.0).</p>
   </aside>
 </div>
 <script>
-const REGION = new URLSearchParams(location.search).get("r") === "west" ? "west" : "";   // ?r=west: three Centers (v0.3)
-document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REGION && "_" + REGION}.js"><\/script>`);
+const Q = new URLSearchParams(location.search).get("r"), REAL = Q === "real";   // ?r=west: three Centers (v0.3); ?r=real: real traffic (v0.4)
+const REGION = Q === "west" || REAL ? "west" : "";
+document.write(`<script src="enroute${REGION && "_" + REGION}.js"><\/script><script src="enroute_run${REAL ? "_real" : REGION && "_" + REGION}.js"><\/script>`);
 </script>
 <script>
-if (REGION) { document.getElementById("ttl").textContent = "ATM-SIM · West: Oakland, Los Angeles and Albuquerque Centers"; const r = document.getElementById("reg"); r.href = "enroute.html"; r.textContent = "Los Angeles Center only →"; document.title = "ATM-SIM En-route (West)"; }
+if (REAL) document.getElementById("realnote").hidden = false;
+if (REGION) { document.getElementById("ttl").textContent = REAL ? "ATM-SIM · Real traffic (ADS-B) in the Oakland, Los Angeles and Albuquerque Centers" : "ATM-SIM · West: Oakland, Los Angeles and Albuquerque Centers"; const r = document.getElementById("reg"); r.href = "enroute.html"; r.textContent = "Los Angeles Center only →"; document.title = REAL ? "ATM-SIM Real traffic" : "ATM-SIM En-route (West)"; }
 const E = window.ENROUTE, cv = document.getElementById("map"), cx = cv.getContext("2d");
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const on = {}; document.querySelectorAll("[data-l]").forEach(b => { on[b.dataset.l] = b.checked; b.onchange = () => { on[b.dataset.l] = b.checked; draw(); }; });
@@ -130,8 +138,8 @@ function draw() {
   if (R) drawTraffic();
 }
 // ---------- traffic replay (window.ERRUNS from atmsim/ersim.py: one run per brain, same traffic) ----------
-const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1, DAgger) + safety shield", B3: "B2 fine-tuned by reinforcement learning + safety shield" };
-let R = RUNS && (RUNS.B1 || RUNS[Object.keys(RUNS).pop()]);
+const RUNS = window.ERRUNS || null, BDESC = { B0: "today's sector control", B1: "one-brain planner", B2: "learned policy (imitates B1, DAgger) + safety shield", B3: "B2 fine-tuned by reinforcement learning + safety shield", REAL: "as really flown: real controllers, from ADS-B" };
+let R = RUNS && (RUNS.REAL || RUNS.B1 || RUNS[Object.keys(RUNS).pop()]);
 const PH = { C: "#15803d", R: null, D: "#c2410c", H: null };
 let T = 0, playing = false, last = 0, pick = null, agent = null;
 // v0.3 positions: which open position (supervisor) a base sector belongs to at a time
@@ -169,23 +177,26 @@ if (R) {
   document.getElementById("met").innerHTML = `<caption>One column per brain, one row per metric</caption><thead><tr><td></td>${ks.map(k => `<th scope="col">${k}</th>`).join("")}</tr></thead><tbody>` +
     [...new Set(ks.flatMap(k => Object.keys(RUNS[k].metrics)))].map(m => `<tr><th scope="row">${m}</th>${ks.map(k => `<td>${num(RUNS[k].metrics[m] ?? "-")}</td>`).join("")}</tr>`).join("") + "</tbody>";
   const fmt = t => `${String(Math.floor(t / 3600)).padStart(2, "0")}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const tfmt = t => RUNS.REAL ? fmt((t + RUNS.REAL.metrics.start_s) % 86400) + " UTC" : fmt(t);   // real traffic: wall-clock UTC
   function ui() {
-    sl.value = T; clk.textContent = fmt(T); agents(); inspect();
+    sl.value = T; clk.textContent = tfmt(T); agents(); inspect();
     const evs = R.events.filter(e => e.t <= T && e.t > T - 600 && e.type !== "spawn").slice(-14).reverse();
-    feed.innerHTML = evs.filter(e => e.type !== "think").map(e => `<div class="${e.type === "separation_loss" || e.type === "nmac" ? "H" : e.type === "close_call" ? "D" : ""}">${fmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
+    feed.innerHTML = evs.filter(e => e.type !== "think").map(e => `<div class="${e.type === "separation_loss" || e.type === "nmac" ? "H" : e.type === "close_call" ? "D" : ""}">${tfmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
       e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="index.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ${REGION ? "the region" : "ZLA"}` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
   }
   const SECT = { LAX: "Los Angeles", LAS: "Las Vegas", SAN: "San Diego", PSP: "Palm Springs", SFO: "San Francisco", SMF: "Sacramento", FAT: "Fresno", PHX: "Phoenix", TUS: "Tucson", ABQ: "Albuquerque" }, esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   const SEV = { A: "near mid-air collision", B: "loss of separation / SUA", C: "close call", D: "no clean fix / refused" };
   function savings() {
-    const b0 = RUNS.B0 && RUNS.B0.metrics, m = R.metrics, el = document.getElementById("save");
+    const ref = RUNS.REAL ? "REAL" : "B0", b0 = RUNS[ref] && RUNS[ref].metrics, m = R.metrics, el = document.getElementById("save");
+    if (R.brain === "REAL") { el.innerHTML = `The real flights as flown on ${m.day}, from ADS-B: ${m.flights} airliner flights, fuel ${Math.round(m.fuel_t * 1000).toLocaleString()} kg (estimate: same OpenAP table, real altitudes and speeds). Switch the brain to see the same flights flown by a simulated controller.`; return; }
     const safe = `losses of separation <b>${m.losses}</b>${m.sua_infringements ? `, SUA ${m.sua_infringements}` : ""}`;
-    if (!b0 || R.brain === "B0") { el.innerHTML = `B0 is the reference: today's sector-by-sector control. ${m.flights} flights, fuel ${Math.round(m.fuel_t * 1000).toLocaleString()} kg, ${safe}.`; return; }
+    if (!b0 || R.brain === "B0" && ref === "B0") { el.innerHTML = `B0 is the reference: today's sector-by-sector control. ${m.flights} flights, fuel ${Math.round(m.fuel_t * 1000).toLocaleString()} kg, ${safe}.`; return; }
     const kg = Math.round((b0.fuel_t - m.fuel_t) * 1000), pc = (100 * (b0.fuel_t - m.fuel_t) / b0.fuel_t).toFixed(1), nm = b0.flown_nm - m.flown_nm;
     const lvl = x => Math.round(x.level_climb_min + x.level_desc_min);
-    el.innerHTML = `Same ${m.flights} flights, ${R.brain} vs B0 (today's control): fuel <b>${kg >= 0 ? "−" : "+"}${Math.abs(kg).toLocaleString()} kg</b> (${pc} %), ` +
+    el.innerHTML = `Same ${m.flights} flights, ${R.brain} vs ${ref === "REAL" ? "as really flown (estimate: the sim climbs slower than real jets)" : "B0 (today's control)"}: fuel <b>${kg >= 0 ? "−" : "+"}${Math.abs(kg).toLocaleString()} kg</b> (${kg >= 0 ? "−" : "+"}${Math.abs(pc)} %), ` +
       `about <b>${Math.round(Math.abs(kg) * 3.16).toLocaleString()} kg CO₂</b> ${kg >= 0 ? "saved" : "more"}; track ${nm >= 0 ? "−" : "+"}${Math.abs(nm)} NM; ` +
-      `holding ${Math.round(b0.hold_min)} → ${Math.round(m.hold_min)} min; level-offs in climb and descent ${lvl(b0)} → ${lvl(m)} min; ${safe}.`;
+      (ref === "REAL" ? `time ${b0.time_min > m.time_min ? "−" : "+"}${Math.abs(Math.round(b0.time_min - m.time_min))} min in all; holding ${Math.round(m.hold_min)} min; ` :
+      `holding ${Math.round(b0.hold_min)} → ${Math.round(m.hold_min)} min; level-offs in climb and descent ${lvl(b0)} → ${lvl(m)} min; `) + `${safe}.`;
   }
   const posName = p => p.includes(":") ? `${SECT[p.split(":")[1].slice(0, 3)] || p} ${p.endsWith("H") ? "high" : "low"} sector of ${p.split(":")[0]}` : p.includes("-") ? `${p.split("-")[0]} ${p.endsWith("H") ? "high" : "low"} (sectors combined)` : `all of ${p} (sectors combined)`;
   const put = (el, html) => { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } };   // re-render only on change, so clicks survive playback
@@ -207,7 +218,7 @@ if (R) {
     const inc = R.incidents || [], ab = inc.filter(i => "AB".includes(i.sev)).length;
     put(document.getElementById("agents"), secs.map(s => `<button aria-pressed="${agent === s}" data-a="${s}" aria-label="${s}, ${SECT[s.slice(0, 3)] || s} ${s.endsWith("H") ? "high" : "low"} sector, ${n[s]} aircraft">${s} · ${n[s]}</button>`).join("") +
       `<button aria-pressed="${agent === "OVS"}" data-a="OVS">Oversight · ${ab ? ab + " serious" : inc.length + " notes"}</button>` +
-      `<a href="index.html" aria-label="SCT Approach: KSAN arrivals of the B1 run, flown on by the Phase 0 agents">SCT Approach →</a><a href="index.html" aria-label="SAN Tower, Ground and Ramp at KSAN">SAN Tower →</a>`);
+      (REAL ? "" : `<a href="index.html" aria-label="SCT Approach: KSAN arrivals of the B1 run, flown on by the Phase 0 agents">SCT Approach →</a><a href="index.html" aria-label="SAN Tower, Ground and Ramp at KSAN">SAN Tower →</a>`));
   }
   function inspect() {
     const el = document.getElementById("agent"); if (!agent) { put(el, ""); return; }
@@ -215,7 +226,7 @@ if (R) {
     if (agent === "OVS") {
       const inc = R.incidents || [];
       put(el, `<h3>Oversight agent</h3><div class="note">Reads every event of this run and explains what went wrong or nearly did. Serious incidents (A, B) in the benchmark become a regression scenario every brain must pass, and a lesson in <a href="https://github.com/siawash1991/ATM-SIM/tree/main/facilities/ZLA/lessons">facilities/ZLA/lessons</a>. It never changes a controller by itself.</div>` +
-        (inc.length ? `<ul>${inc.slice(0, 30).map((i, k) => `<li><b>${i.sev}</b> ${SEV[i.sev]}, <button class="lnk" data-i="${k}">${fmt(i.t)} ${esc(i.cs.join(" / "))}</button>${i.nm !== undefined ? ` ${i.nm} NM, ${i.ft} ft` : ""}: ${esc(i.why)}${i.n ? ` (×${i.n})` : ""}</li>`).join("")}</ul>` : "<p>No incidents in this run.</p>"));
+        (inc.length ? `<ul>${inc.slice(0, 30).map((i, k) => `<li><b>${i.sev}</b> ${SEV[i.sev]}, <button class="lnk" data-i="${k}">${tfmt(i.t)} ${esc(i.cs.join(" / "))}</button>${i.nm !== undefined ? ` ${i.nm} NM, ${i.ft} ft` : ""}: ${esc(i.why)}${i.n ? ` (×${i.n})` : ""}</li>`).join("")}</ul>` : "<p>No incidents in this run.</p>"));
       return;
     }
     if (agent === "SUP" && R.positions) {
@@ -226,7 +237,7 @@ if (R) {
         `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Positions open over time, ${cmax} at most"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="${(T / tmax * W).toFixed(1)}" x2="${(T / tmax * W).toFixed(1)}" y1="0" y2="${H}" stroke="var(--own)"/></svg>` +
         `<div class="note">Positions open over the run (at most ${cmax}); the blue line is now.</div>` +
         `<b>Open now (${Object.keys(e[1]).length})</b><ul>${Object.entries(e[1]).map(([p, k]) => `<li>${p}: ${k} aircraft</li>`).join("")}</ul>` +
-        `<b>Decisions so far</b><ul>${said.map(x => `<li>${fmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>none yet</li>"}</ul>`);
+        `<b>Decisions so far</b><ul>${said.map(x => `<li>${tfmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>none yet</li>"}</ul>`);
       return;
     }
     if (R.positions) {
@@ -234,15 +245,15 @@ if (R) {
       const rec = type => R.events.filter(x => x.type === type && x.role && posOf(x.role, e) === agent && x.t <= T && x.t > T - 600).slice(-8).reverse();
       put(el, `<h3>${agent} · ${posName(agent)}</h3><div class="note">One controller position, opened by the supervisor; worked by ${R.brain === "B0" ? "B0 sector controllers" : R.brain + ", the one planner"}.</div>` +
         `<b>Under control now (${mine.length})</b><ul class="chips">${mine.map(r => `<li class="mono"><button class="lnk" data-cs="${r[0]}">${r[0]}</button></li>`).join("") || "<li>none</li>"}</ul>` +
-        `<b>Reasoning, last 10 min</b><ul>${rec("think").map(x => `<li>${fmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>nothing to decide</li>"}</ul>` +
-        `<b>Said, last 10 min</b><ul>${rec("instr").map(x => `<li class="mono">${fmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>nothing</li>"}</ul>`);
+        `<b>Reasoning, last 10 min</b><ul>${rec("think").map(x => `<li>${tfmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>nothing to decide</li>"}</ul>` +
+        `<b>Said, last 10 min</b><ul>${rec("instr").map(x => `<li class="mono">${tfmt(x.t)} ${esc(x.text)}</li>`).join("") || "<li>nothing</li>"}</ul>`);
       return;
     }
     const mine = acAt(T).filter(r => r[7] === agent), who = R.brain === "B0" ? "a B0 sector controller" : `${R.brain}, the one planner, working this sector`;
     put(el, `<h3>${agent} · ${SECT[agent.slice(0, 3)] || ""} ${agent.endsWith("H") ? "high, FL240 and up" : "low, below FL240"}</h3><div class="note">Controlled by ${who}.</div>` +
       `<b>Under control now (${mine.length})</b><ul class="chips">${mine.map(r => `<li class="mono"><button class="lnk" data-cs="${r[0]}">${r[0]}</button></li>`).join("") || "<li>none</li>"}</ul>` +
-      `<b>Reasoning, last 10 min</b><ul>${recent("think", 8).map(e => `<li>${fmt(e.t)} ${esc(e.text)}</li>`).join("") || "<li>nothing to decide</li>"}</ul>` +
-      `<b>Said, last 10 min</b><ul>${recent("instr", 8).map(e => `<li class="mono">${fmt(e.t)} ${esc(e.text)}</li>`).join("") || "<li>nothing</li>"}</ul>`);
+      `<b>Reasoning, last 10 min</b><ul>${recent("think", 8).map(e => `<li>${tfmt(e.t)} ${esc(e.text)}</li>`).join("") || "<li>nothing to decide</li>"}</ul>` +
+      `<b>Said, last 10 min</b><ul>${recent("instr", 8).map(e => `<li class="mono">${tfmt(e.t)} ${esc(e.text)}</li>`).join("") || "<li>nothing</li>"}</ul>`);
   }
   pb.onclick = () => { playing = !playing; pb.textContent = playing ? "Pause" : "Play"; last = performance.now(); if (playing) requestAnimationFrame(tick); };
   sl.oninput = () => { T = +sl.value; ui(); draw(); };

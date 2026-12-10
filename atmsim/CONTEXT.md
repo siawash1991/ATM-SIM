@@ -13,6 +13,7 @@ Do not load: `web/` (unless the change shows on the map), `bench/results.json`, 
 | `b2.py` | B2: observation, 19 manoeuvre classes, plain-Python net, safety shield | learned brains |
 | `b3.py` | B3 (PPO fine-tune of B2): weights, rollout sampler, per-flight cost | RL |
 | `b2_train.py`, `b3_train.py` | training (torch, optional) | retraining only |
+| `adsb.py` | v0.4 real traffic: adsb.lol day -> airliner legs -> scenario, as-flown baseline, `run` | real traffic |
 | `oversight.py` | oversight agent: incidents, causes, regressions, lessons | safety review |
 | `bench.py` | ATM-Bench runner and leaderboard | benchmark |
 | `sim.py`, `agents.py`, `world.py`, `phraseology.py` | Phase 0 airport chain (approach, tower, ground, ramp, radio) | KSAN terminal |
