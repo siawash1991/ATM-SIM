@@ -38,7 +38,7 @@ button,select{font:inherit;padding:2px 10px;border-radius:6px;border:1px solid v
 </style>
 </head>
 <body>
-<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="enroute.html?r=real">Real traffic →</a><a href="enroute.html?r=us">All 20 US Centers →</a><a href="index.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
+<header><h1 id="ttl">ATM-SIM · Los Angeles Center (ZLA)</h1><span class="sub">FAA open data · drag to pan, wheel to zoom</span><a id="reg" href="enroute.html?r=west">Three Centers (West) →</a><a href="enroute.html?r=real">Real traffic →</a><a href="enroute.html?r=us">All 20 US Centers →</a><a href="approach.html">KSAN approach replay →</a><a href="bench.html">ATM-Bench leaderboard →</a></header>
 <div class="wrap">
   <canvas id="map"></canvas>
   <aside>
@@ -190,7 +190,7 @@ if (R) {
     sl.value = T; clk.textContent = tfmt(T); agents(); inspect(); live();
     const evs = R.events.filter(e => e.t <= T && e.t > T - 600 && e.type !== "spawn").slice(-14).reverse();
     feed.innerHTML = evs.filter(e => e.type !== "think").map(e => `<div class="${e.type === "separation_loss" || e.type === "nmac" ? "H" : e.type === "close_call" ? "D" : ""}">${tfmt(e.t)} ${e.type === "instr" ? `[${e.role}] ${e.text}` :
-      e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="index.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ${REGION ? "the region" : "ZLA"}` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
+      e.type === "handoff_tracon" ? `${e.cs} → TRACON ${e.dest} at ${Math.round(e.alt / 100) * 100} ft${e.dest === "KSAN" && R.brain === "B1" ? ` <a href="approach.html#t=${e.t}&cs=${e.cs}">follow to the gate →</a>` : ""}` : e.type === "exit_center" ? `${e.cs} leaves ${REGION ? "the region" : "ZLA"}` : `${e.type} ${e.cs || e.a || ""} ${e.b || ""}`}</div>`).join("");
   }
   const SECT = { LAX: "Los Angeles", LAS: "Las Vegas", SAN: "San Diego", PSP: "Palm Springs", SFO: "San Francisco", SMF: "Sacramento", FAT: "Fresno", PHX: "Phoenix", TUS: "Tucson", ABQ: "Albuquerque",
     SEA: "Seattle", PDX: "Portland (Oregon)", GEG: "Spokane", SLC: "Salt Lake City", BOI: "Boise", DEN: "Denver", COS: "Colorado Springs", MSP: "Minneapolis", OMA: "Omaha", DSM: "Des Moines",
@@ -239,7 +239,7 @@ if (R) {
     const inc = R.incidents || [], ab = inc.filter(i => "AB".includes(i.sev)).length;
     put(document.getElementById("agents"), secs.map(s => `<button aria-pressed="${agent === s}" data-a="${s}" aria-label="${s}, ${SECT[s.slice(0, 3)] || s} ${s.endsWith("H") ? "high" : "low"} sector, ${n[s]} aircraft">${s} · ${n[s]}</button>`).join("") +
       `<button aria-pressed="${agent === "OVS"}" data-a="OVS">Oversight · ${ab ? ab + " serious" : inc.length + " notes"}</button>` +
-      (REAL ? "" : `<a href="index.html" aria-label="SCT Approach: KSAN arrivals of the B1 run, flown on by the Phase 0 agents">SCT Approach →</a><a href="index.html" aria-label="SAN Tower, Ground and Ramp at KSAN">SAN Tower →</a>`));
+      (REAL ? "" : `<a href="approach.html" aria-label="SCT Approach: KSAN arrivals of the B1 run, flown on by the Phase 0 agents">SCT Approach →</a><a href="approach.html" aria-label="SAN Tower, Ground and Ramp at KSAN">SAN Tower →</a>`));
   }
   function inspect() {
     const el = document.getElementById("agent"); if (!agent) { put(el, ""); return; }
@@ -290,7 +290,7 @@ if (R) {
     pick = best; draw();
     if (pick) { const r = acAt(T).find(r => r[0] === pick); if (r && agent !== r[7]) { agent = r[7]; agents(); inspect(); draw(); } }
     const h = pick && R.brain === "B1" && R.events.find(e => e.type === "handoff_tracon" && e.cs === pick && e.dest === "KSAN");   // the KSAN chain is fed by the B1 run
-    document.getElementById("follow").innerHTML = h ? `${pick} lands at KSAN: <a href="index.html#t=${h.t}&cs=${pick}">follow it through approach, tower, ground and ramp →</a>` : "";
+    document.getElementById("follow").innerHTML = h ? `${pick} lands at KSAN: <a href="approach.html#t=${h.t}&cs=${pick}">follow it through approach, tower, ground and ramp →</a>` : "";
   });
   savings(); ui();
 }

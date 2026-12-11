@@ -14,6 +14,7 @@ data (e.g. `runs/*/replay.json`, `web/replay.js`) must follow the source licence
 | [OpenAP](https://openap.dev) (Sun, Hoekstra, Ellerbroek 2020, TU Delft) | Fuel-flow table `atmsim/fuel_openap.json` (kg/h by type, altitude, airspeed, phase), generated offline by `atmsim/fuel.py` | Library LGPL-3.0; the committed table is numeric model output | OpenAP is an optional tool, never imported by the simulator; cite Sun et al., "OpenAP: An open-source aircraft performance model for air transportation studies and simulations", Aerospace 7(8), 2020 |
 | [FAA NASR 28-day subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) | Same data, authoritative cycle files (later) | US Government work | Not for navigation |
 | FAA CIFP | SIDs, STARs, approaches (E1+) | US Government work | Not for navigation |
+| [OpenFreeMap](https://openfreemap.org) vector tiles (OpenMapTiles schema, OpenStreetMap data) | Basemap of the home page live map, loaded by the visitor's browser at runtime (v0.6 UI) | Free public instance, no key; OSM data **ODbL 1.0** | Nothing downloaded or committed; MapLibre shows the required attribution |
 | [Natural Earth](https://www.naturalearthdata.com/) admin-1, 1:50m | US state outlines (E1) | Public domain | |
 | NOAA GFS | Winds aloft (E1+) | US Government work | |
 
@@ -23,4 +24,7 @@ Libraries considered (not vendored):
 |---|---|---|
 | [OpenAP](https://github.com/TUDelft-CNS-ATM/openap) | LGPL-3.0 | Aircraft performance and fuel; import as an optional dependency, do not copy its code into this repo |
 | [BlueSky](https://github.com/TUDelft-CNS-ATM/bluesky) | MIT | Reference simulator / possible adapter |
+
+Vendored: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) 6.22.0 (BSD-3-Clause) in `web/vendor/maplibre/`, dist files
+unmodified from the npm package (sha512 checked), for the home page map.
 | EUROCONTROL BADA | Proprietary licence | Not used |

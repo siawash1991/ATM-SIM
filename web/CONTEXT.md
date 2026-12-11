@@ -7,8 +7,11 @@ Do not load: training code, `runs/`, `bench/regressions/`.
 
 | File | What | Built by |
 |---|---|---|
-| `enroute.html` | ZLA map: traffic per brain, agent inspector, oversight incidents, run metrics, fuel saved vs B0 | by hand |
-| `index.html` + `replay.js` | KSAN approach replay (Center arrivals flown to the gate) | `python3 run.py --enroute runs/er_b1_s0` |
+| `index.html` | home page, live map (v0.6 UI phase 1): globe with the US real-traffic replay (B3), synced to the clock; Control units panel (20 Centers, open positions, aircraft each works); flight card (route, last instructions, trail). MapLibre + OpenFreeMap tiles | by hand; data from `python3 -m atmsim.live` |
+| `live.json`, `live_instr.json`, `live_centers.json` | home page data: B3's US run in lon/lat (busy part only), instructions, Center outlines + world mask | `python3 -m atmsim.live` (after `adsb run --region CONUS`) |
+| `vendor/maplibre/` | MapLibre GL JS 6.22.0, BSD-3-Clause, unmodified dist files (see `VERSION`) | vendored, committed |
+| `enroute.html` | "Lab view": ZLA map: traffic per brain, agent inspector, oversight incidents, run metrics, fuel saved vs B0 | by hand |
+| `approach.html` + `replay.js` | KSAN approach replay (Center arrivals flown to the gate) | `python3 run.py --enroute runs/er_b1_s0` |
 | `bench.html` + `bench.js` | ATM-Bench leaderboard | `python3 -m atmsim.bench` |
 | `enroute.js` | ZLA world geometry | `python3 -m atmsim.enroute` |
 | `enroute_run.js` | seed-0 runs of every brain, with reasoning and incidents | `python3 -m atmsim.ersim --seed 0` |
@@ -20,9 +23,11 @@ Do not load: training code, `runs/`, `bench/regressions/`.
 
 ## Rules
 
-- Static files only, no build step, no external scripts. Light and dark themes via CSS variables.
+- Static files only, no build step, no external scripts (MapLibre is vendored). The home page's basemap tiles come from
+  OpenFreeMap at runtime (free, OSM, attribution shown by MapLibre); every other page is self-contained. Light and dark themes via CSS variables.
 - Accessibility: data comparisons are real `<table>`s with `<caption>` and `scope` headers; controls are buttons/selects.
 - `python3 -m atmsim.ersim --seed N` overwrites `enroute_run.js`: rebuild seed 0 last before deploying.
+- `live*.json` and the `enroute*.js` files hold FAA/ADS-B/OSM-derived data: git-ignored, built locally, deployed.
 
 ## Deploy
 

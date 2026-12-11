@@ -2,120 +2,356 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ATM-SIM Replay</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATM-SIM · AI air traffic control over the US, on real traffic</title>
+<meta name="description" content="Open-source AI air traffic controllers fly a replay of 4,601 real US airline flights across all 20 FAA Centers. A DirectTo Lab project.">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--muted:#5d6b78;--line:#d9e0e6;--rwy:#333;--twy:#9aa7b3;--stand:#7a8895;--acc:#0b6bcb;
- --air:#0b6bcb;--roll:#c2410c;--gnd:#15803d;--bad:#b3261e;--ring:#cfd8e0}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1319;--card:#151d26;--ink:#e6ebf1;--muted:#93a2b1;--line:#26323e;--rwy:#cfd8e0;--twy:#4b5b6a;--stand:#6b7b8b;--acc:#5aa7ff;
- --air:#5aa7ff;--roll:#fb923c;--gnd:#4ade80;--bad:#ff8a80;--ring:#24303b}}
+:root{--bg:#0b1220;--panel:rgba(13,20,34,.92);--line:#24324a;--ink:#e6edf7;--muted:#93a3bb;--accent:#5eead4;--climb:#4ade80;--level:#e5e7eb;--desc:#fb923c;--hold:#f472b6;--ok:#22c55e;--warn:#eab308;--bad:#ef4444}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-header{padding:10px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
-h1{font-size:16px;margin:0}
-.sub{color:var(--muted);font-size:12px}
-main{display:grid;gap:12px;padding:12px 16px;grid-template-columns:1fr 1fr}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.card h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0;padding:8px 12px;border-bottom:1px solid var(--line)}
-canvas{width:100%;height:420px;display:block}
-.ctl{display:flex;gap:10px;align-items:center;padding:8px 16px;flex-wrap:wrap}
-.ctl input[type=range]{flex:1;min-width:160px}
-button,select{font:inherit;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-#tx{height:260px;overflow:auto;font:12.5px/1.55 ui-monospace,Menlo,monospace;padding:8px 12px}
-#tx div{white-space:pre-wrap}.t{color:var(--muted)}.APP{color:var(--acc)}.TWR{color:var(--roll)}.GND{color:var(--gnd)}.RMP{color:#a855f7}.ev{color:var(--muted);font-style:italic}.bad{color:var(--bad)}
-#met{padding:8px 12px;font:12.5px/1.6 ui-monospace,Menlo,monospace;height:260px;overflow:auto;white-space:pre}
-@media (max-width:820px){main{grid-template-columns:1fr}canvas{height:340px}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+button,select,input{font:inherit;color:inherit}
+button{background:#17233a;border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#map{position:fixed;inset:0}
+header.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:18px;padding:8px 16px;background:linear-gradient(#0b1220ee,#0b122000)}
+header .brand{font-weight:700;letter-spacing:.5px;font-size:16px;white-space:nowrap}
+header .brand small{font-weight:400;color:var(--muted);margin-left:6px;font-size:12px}
+header nav{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+header nav a{color:var(--muted);text-decoration:none}
+header nav a:hover,header nav a[aria-current]{color:var(--ink)}
+header nav button{background:none;border:0;padding:0;color:var(--muted)}
+header nav button:hover{color:var(--ink)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px)}
+#hero{position:fixed;z-index:4;left:16px;top:56px;width:min(430px,calc(100vw - 32px));padding:16px 18px}
+#hero h1{font-size:21px;line-height:1.25;margin:0 0 6px}
+#hero p{margin:0 0 12px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:#0f192b;border:1px solid var(--line);border-radius:8px;padding:8px}
+.kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:11.5px;color:var(--muted)}
+#hero .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#hero .go{background:var(--accent);color:#06231f;border:0;font-weight:600}
+.tag{font-size:12px;color:var(--muted)}
+.tag .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px}
+#hero.small p,#hero.small .row .go,#hero.small h1 small{display:none}
+#hero.small h1{font-size:15px}
+#panel{position:fixed;z-index:4;right:16px;top:56px;bottom:84px;width:330px;display:flex;flex-direction:column}
+#panel h2{font-size:15px;margin:0}
+#panel .ph{padding:12px 14px 8px;border-bottom:1px solid var(--line)}
+#panel .ph p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+#units{overflow:auto;padding:6px 6px 10px;flex:1}
+#units ul{list-style:none;margin:0;padding:0}
+.u{display:grid;grid-template-columns:1fr auto;gap:2px 8px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:6px;padding:6px 8px}
+.u:hover{background:#15213a;border-color:var(--line)}
+.u[aria-pressed=true]{background:#13304a;border-color:var(--accent)}
+.u .n{font-variant-numeric:tabular-nums;font-weight:600}
+.u .s{grid-column:1/3;font-size:11.5px;color:var(--muted)}
+.bar{grid-column:1/3;height:4px;background:#1c2a44;border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.sub{padding-left:14px}
+.sub .u{padding:3px 8px}
+.grey{opacity:.55;font-size:12.5px;padding:6px 8px}
+.grey b{display:block;font-weight:600}
+#flight{position:fixed;z-index:6;left:16px;bottom:84px;width:min(360px,calc(100vw - 32px));padding:14px 16px;max-height:55vh;overflow:auto}
+#flight h3{margin:0;font-size:18px}
+#flight .x{position:absolute;right:10px;top:10px;padding:2px 8px}
+#flight dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0}
+#flight dt{color:var(--muted)}
+#flight dd{margin:0;font-variant-numeric:tabular-nums}
+#flight ol{margin:6px 0 0;padding-left:18px;font-size:12.5px}
+#flight ol li{margin-bottom:4px}
+#flight ol small{color:var(--muted)}
+footer.tbar{position:fixed;z-index:5;left:16px;right:16px;bottom:16px;display:flex;gap:10px;align-items:center;padding:8px 12px;flex-wrap:wrap}
+footer.tbar input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+#clock{font-variant-numeric:tabular-nums;min-width:178px}
+#sync[aria-pressed=true]{border-color:var(--ok);color:var(--ok)}
+.legend{display:flex;gap:10px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
+#loading{position:fixed;z-index:7;left:50%;top:50%;transform:translate(-50%,-50%);padding:14px 18px}
+dialog{max-width:620px;background:#101a2d;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px 24px}
+dialog::backdrop{background:#000a}
+dialog h2{margin-top:0}
+dialog ol li{margin-bottom:10px}
+.maplibregl-ctrl-attrib{background:#0b1220cc!important;color:var(--muted)!important}
+.maplibregl-ctrl-attrib a{color:var(--muted)!important}
+.maplibregl-ctrl-bottom-right{bottom:70px}
+@media (max-width:820px){
+  header.top{gap:10px;flex-wrap:wrap;padding:6px 10px}
+  header nav{gap:10px;font-size:12px}
+  #hero{top:84px;left:8px;width:calc(100vw - 16px);padding:10px 12px}
+  #hero h1{font-size:15px}
+  #hero p{display:none}
+  .kpi b{font-size:16px}
+  #panel{left:8px;right:8px;width:auto;top:auto;bottom:122px;height:42vh}
+  #panel.closed{height:auto}
+  #panel.closed #units,#panel.closed .ph p{display:none}
+  #flight{left:8px;bottom:122px;width:calc(100vw - 16px);max-height:45vh;z-index:7}
+  footer.tbar{left:8px;right:8px;bottom:8px;gap:6px;padding:6px 8px}
+  .legend{display:none}
+  #clock{min-width:0;font-size:12px}
+  .maplibregl-ctrl-bottom-right{bottom:180px}
+  .kpi span{font-size:10.5px}
+}
+@media (min-width:821px){#ptoggle{display:none}}
 </style>
 </head>
 <body>
-<header><h1 id="ttl">ATM-SIM</h1><span class="sub" id="sub"></span><a href="enroute.html" style="color:var(--acc)">En-route map (ZLA) →</a></header>
-<div class="ctl">
-  <button id="play">Play</button>
-  <select id="spd"><option value="1">1x</option><option value="4" selected>4x</option><option value="16">16x</option><option value="64">64x</option></select>
-  <input id="sl" type="range" min="0" value="0" step="1"><span id="clk" class="sub"></span>
-</div>
-<main>
-  <div class="card"><h2 id="rtitle">Radar (extended centreline, 30 NM)</h2><canvas id="radar"></canvas></div>
-  <div class="card"><h2>Airport ground</h2><canvas id="ground"></canvas></div>
-  <div class="card"><h2>Radio transcript</h2><div id="tx"></div></div>
-  <div class="card"><h2>Run metrics</h2><div id="met"></div></div>
-</main>
-<script src="replay.js"></script>
-<script>
-const R = window.REPLAY, NM = 1852, $ = id => document.getElementById(id);
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-$("ttl").textContent = `ATM-SIM · ${R.airport} · runway ${R.runway}`; $("sub").textContent = R.metar + `  (${R.source || "synthetic arrivals"}; real airport layout + METAR)`;
-const CHAIN = R.t0 != null, HQ = new URLSearchParams(location.hash.slice(1)), PICK = HQ.get("cs");   // #t=<Center clock s>&cs=<callsign>
-$("met").textContent = JSON.stringify(R.metrics, null, 1).replace(/[{}",]/g, "");
-const F = R.frames, last = F.length - 1; $("sl").max = last * 2;
-let T = CHAIN && HQ.get("t") ? Math.max(0, Math.min(F[last][0], +HQ.get("t") - R.t0)) : 0, playing = false, lastTs = 0;
+<header class="top">
+  <div class="brand">ATM-SIM<small>a DirectTo Lab project</small></div>
+  <nav aria-label="Site">
+    <a href="./" aria-current="page">Live map</a>
+    <a href="bench.html">Benchmark</a>
+    <button type="button" id="howbtn">How it works</button>
+    <a href="enroute.html?r=us">Lab view</a>
+    <a href="approach.html">Airport replay (KSAN)</a>
+    <a href="https://github.com/siawash1991/ATM-SIM">GitHub</a>
+  </nav>
+</header>
 
-// ---- geometry helpers
-const rw = R.runways[0], dx = rw[2] - rw[0], dy = rw[3] - rw[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
-const allpts = R.lines.flatMap(l => l[1]); const xs = allpts.map(p => p[0]), ys = allpts.map(p => p[1]);
-const gb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-function view(c, cx, cy, spanX, spanY = spanX) {          // world (m) -> canvas px, north up
-  const w = c.clientWidth, h = c.clientHeight, s = Math.min(w / spanX, h / spanY);
-  return {w, h, s, X: x => w / 2 + (x - cx) * s, Y: y => h / 2 - (y - cy) * s};
+<div id="map" role="application" aria-label="Map of the world with aircraft over the United States"></div>
+
+<section id="hero" class="card" aria-labelledby="h1">
+  <h1 id="h1">AI controllers fly <span id="hflights">4,601</span> real US flights<small>, across all 20 FAA Centers</small></h1>
+  <p>Open-source learned controllers, behind a safety shield, replay one evening of real airline traffic. <span id="hsum"></span></p>
+  <div class="kpis" aria-live="off">
+    <div class="kpi"><b id="kair">–</b><span>aircraft in the air now</span></div>
+    <div class="kpi"><b id="kfuel">–</b><span>fuel saved vs today's sector style</span></div>
+    <div class="kpi"><b id="kloss">0</b><span>losses of separation</span></div>
+  </div>
+  <div class="row">
+    <button type="button" class="go" id="explore">Explore the US →</button>
+    <span class="tag" id="htag"><span class="dot"></span>Replay of real traffic, not live</span>
+  </div>
+</section>
+
+<aside id="panel" class="card" aria-labelledby="ptitle">
+  <div class="ph">
+    <h2 id="ptitle">Control units <button type="button" id="ptoggle" aria-expanded="true" style="float:right;padding:0 8px">▾</button></h2>
+    <p id="psum">Loading…</p>
+  </div>
+  <div id="units"></div>
+</aside>
+
+<section id="flight" class="card" hidden aria-live="polite"></section>
+
+<footer class="tbar card">
+  <button type="button" id="play" aria-label="Pause">❚❚</button>
+  <label class="tag">Speed <select id="speed"><option value="1">1×</option><option value="10">10×</option><option value="30">30×</option><option value="60">60×</option></select></label>
+  <input type="range" id="slider" aria-label="Replay time" step="1">
+  <span id="clock" class="tag">–</span>
+  <button type="button" id="sync" aria-pressed="true" title="Everyone sees the same moment of the replay, at real speed">Clock sync</button>
+  <span class="legend" aria-label="Legend"><span><i style="background:var(--climb)"></i>climb</span><span><i style="background:var(--level)"></i>level</span><span><i style="background:var(--desc)"></i>descent</span><span><i style="background:var(--hold)"></i>holding</span></span>
+</footer>
+
+<div id="loading" class="card">Loading 4,601 flights…</div>
+
+<dialog id="how" aria-labelledby="howt">
+  <h2 id="howt">How it works</h2>
+  <ol>
+    <li><b>Real flights.</b> Every airline flight that entered US airspace between 20:00 and 23:00 UTC on 9 December 2026, taken
+      from public ADS-B data (adsb.lol, ODbL): 4,601 flights, with their real callsigns, types, origins and destinations.</li>
+    <li><b>AI controllers.</b> They fly in a simulator of all 20 FAA en-route Centers (116 sector positions, FAA open data).
+      Every position is worked by B3, a learned controller (imitation, then reinforcement learning) that acts only through a
+      safety shield: a conflict probe and a deterministic validator check every instruction before it is said. A supervisor
+      opens and combines positions as traffic grows and shrinks.</li>
+    <li><b>Measured.</b> The same flights are flown by four controllers and compared with the flights as really flown.
+      In this replay B3 has no loss of separation and burns <span id="dfuel">1.5 %</span> less fuel than the real flights.
+      That is a simulation (no wind, simplified sectors), not a claim about real operations, and the system is not certified.</li>
+  </ol>
+  <p>Results and method: <a href="bench.html">ATM-Bench leaderboard</a> · <a href="https://github.com/siawash1991/ATM-SIM">source code (Apache-2.0)</a> ·
+    <a href="https://doi.org/10.5281/zenodo.25092370">release v0.5.0 (DOI)</a>. ATM-SIM is a DirectTo Lab project by Siavash Dehnavi.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<script type="module">
+import * as maplibregl from "./vendor/maplibre/maplibre-gl.mjs";
+
+const $ = id => document.getElementById(id);
+const PHASE = {C: "climb", R: "level", D: "descent", H: "holding"};
+const fmtT = s => { const d = new Date((L.start_s + s) * 1000); return d.toISOString().slice(11, 16); };
+const num = n => n.toLocaleString("en-US");
+let L, C, INSTR, byFrame = [], t = 0, playing = true, synced = true, speed = 1, sel = null, pick = null, last = performance.now();
+
+const map = new maplibregl.Map({container: "map", style: "https://tiles.openfreemap.org/styles/dark",
+  center: [-96, 34], zoom: window.innerWidth < 820 ? 1.1 : 1.6, attributionControl: {compact: true}, maxPitch: 0});
+map.addControl(new maplibregl.NavigationControl({showCompass: false}), "bottom-right");
+map.on("style.load", () => map.setProjection({type: "globe"}));
+
+function plane() {                                      // SDF airplane icon, drawn once
+  const s = 48, c = document.createElement("canvas"); c.width = c.height = s; const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.beginPath();
+  [[24,2],[27,16],[46,28],[46,32],[27,26],[26,39],[32,44],[32,47],[24,44.5],[16,47],[16,44],[22,39],[21,26],[2,32],[2,28],[21,16]].forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  g.closePath(); g.fill(); return g.getImageData(0, 0, s, s);
 }
-function setup(c) { const r = devicePixelRatio || 1; c.width = c.clientWidth * r; c.height = c.clientHeight * r; const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); return g; }
-const modeCol = m => m === "AIR" ? css("--air") : m === "LANDING" ? css("--roll") : css("--gnd");
 
-function state(t) {                                       // interpolated flights at time t
-  const i = Math.min(last - 1, Math.max(0, Math.floor(t / 2))), a = F[i], b = F[Math.min(last, i + 1)], k = Math.min(1, Math.max(0, (t - a[0]) / 2 || 0)), out = [];
-  const bm = Object.fromEntries(b.slice(1).map(f => [f[0], f]));
-  for (const f of a.slice(1)) { const g = bm[f[0]] || f; out.push({cs: f[0], x: f[1] + (g[1] - f[1]) * k, y: f[2] + (g[2] - f[2]) * k, alt: f[3], spd: f[4], hdg: k > .5 ? g[5] : f[5], mode: k > .5 ? g[6] : f[6]}); }
+async function load() {
+  [L, C] = await Promise.all([fetch("live.json").then(r => r.json()), fetch("live_centers.json").then(r => r.json())]);
+  byFrame = L.frames.map(f => { const m = new Map(); for (let k = 1; k < f.length; k++) m.set(f[k][0], f[k]); return [f[0], m]; });
+  $("hflights").textContent = num(L.head.flights);
+  $("hsum").textContent = `${L.head.losses} losses of separation and ${Math.abs(L.head.fuel_vs_real)} % ${L.head.fuel_vs_real < 0 ? "less" : "more"} fuel than the same flights as really flown (in simulation).`;
+  $("dfuel").textContent = `${Math.abs(L.head.fuel_vs_real)} %`;
+  const sl = $("slider"); sl.min = L.loop[0]; sl.max = L.loop[1];
+  $("loading").remove();
+}
+
+function syncT() { const span = L.loop[1] - L.loop[0]; return L.loop[0] + (Date.now() / 1000) % span; }
+
+function aircraftAt(t) {                                // interpolate between the two frames around t
+  let k = Math.max(0, Math.min(byFrame.length - 2, Math.floor((t - L.loop[0]) / L.step)));
+  const [t0, A] = byFrame[k], [, B] = byFrame[k + 1], a = Math.max(0, Math.min(1, (t - t0) / L.step)), out = [];
+  for (const [i, r] of A) {
+    const q = B.get(i) || r, dh = ((q[5] - r[5] + 540) % 360) - 180;
+    out.push({i, lon: r[1] + (q[1] - r[1]) * a, lat: r[2] + (q[2] - r[2]) * a, fl: Math.round(r[3] + (q[3] - r[3]) * a), gs: Math.round(r[4] + (q[4] - r[4]) * a),
+              hdg: (r[5] + dh * a + 360) % 360, ph: (a < .5 ? r : q)[6], u: L.units[(a < .5 ? r : q)[7]]});
+  }
   return out;
 }
-function trail(cs, t, n) {                                // last n frames of positions
-  const i = Math.floor(t / 2), pts = [];
-  for (let j = Math.max(0, i - n); j <= i; j++) { const f = F[j].find(q => q[0] === cs); if (f) pts.push([f[1], f[2]]); }
-  return pts;
+
+function openPositions(t) { let p = L.positions[0][1]; for (const [s, m] of L.positions) { if (s <= t) p = m; else break; } return p; }
+function positionOf(u, open) {                          // sector -> the open position that works it (sector, Center high/low, whole Center)
+  const c = u.split(":")[0], hl = u.slice(-1);
+  return u in open ? u : (`${c}-${hl}` in open ? `${c}-${hl}` : c);
 }
-function plane(g, v, f, size) {
-  const h = f.hdg * Math.PI / 180, x = v.X(f.x), y = v.Y(f.y); g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = modeCol(f.mode);
-  g.beginPath(); g.moveTo(0, -size); g.lineTo(size * .6, size); g.lineTo(0, size * .55); g.lineTo(-size * .6, size); g.closePath(); g.fill(); g.restore();
+function pretty(p) {
+  if (!p.includes(":") && !p.includes("-")) return "whole Center, one position";
+  if (!p.includes(":")) return `all ${p.endsWith("H") ? "high" : "low"} sectors`;
+  const [, s] = p.split(":"); return `${s.slice(0, -2)} ${s.endsWith("H") ? "high" : "low"}`;
 }
 
-function drawRadar() {
-  const c = $("radar"), g = setup(c), v = CHAIN ? view(c, rw[0], rw[1], 66 * NM) : view(c, rw[0] - ux * 14 * NM, rw[1] - uy * 14 * NM, 32 * NM);   // chain: whole TRACON (30 NM ring)
-  g.clearRect(0, 0, v.w, v.h); g.strokeStyle = css("--ring"); g.fillStyle = css("--muted"); g.font = "11px system-ui"; g.lineWidth = 1;
-  for (const r of [10, 20, 30]) { g.beginPath(); g.arc(v.X(rw[0]), v.Y(rw[1]), r * NM * v.s, 0, 7); g.stroke(); g.fillText(r + " NM", v.X(rw[0]) + 4, v.Y(rw[1]) - r * NM * v.s - 3); }
-  g.setLineDash([6, 6]); g.beginPath(); g.moveTo(v.X(rw[0]), v.Y(rw[1])); g.lineTo(v.X(rw[0] - ux * 30 * NM), v.Y(rw[1] - uy * 30 * NM)); g.stroke(); g.setLineDash([]);
-  g.strokeStyle = css("--rwy"); g.lineWidth = 3; g.beginPath(); g.moveTo(v.X(rw[0]), v.Y(rw[1])); g.lineTo(v.X(rw[2]), v.Y(rw[3])); g.stroke();
-  g.fillStyle = css("--acc"); g.fillRect(v.X(R.faf[0]) - 4, v.Y(R.faf[1]) - 4, 8, 8); g.fillStyle = css("--muted"); g.fillText("FAF", v.X(R.faf[0]) + 7, v.Y(R.faf[1]) + 4);
-  for (const f of state(T)) {
-    if (f.mode !== "AIR" && f.mode !== "LANDING") continue;
-    g.strokeStyle = modeCol(f.mode); g.globalAlpha = .4; g.lineWidth = 1.5; g.beginPath(); trail(f.cs, T, 25).forEach((p, i) => i ? g.lineTo(v.X(p[0]), v.Y(p[1])) : g.moveTo(v.X(p[0]), v.Y(p[1]))); g.stroke(); g.globalAlpha = 1;
-    plane(g, v, f, 6); g.fillStyle = css("--ink"); g.font = (f.cs === PICK ? "bold " : "") + "11px system-ui";
-    g.fillText(`${f.cs}  ${Math.round(f.alt / 100)}  ${Math.round(f.spd)}`, v.X(f.x) + 9, v.Y(f.y) - 7);
+function setup() {
+  map.addImage("plane", plane(), {sdf: true});
+  map.addSource("centers", {type: "geojson", data: C});
+  map.addLayer({id: "mask", type: "fill", source: "centers", filter: ["has", "mask"], paint: {"fill-color": "#000", "fill-opacity": 0.5}});
+  map.addLayer({id: "cline", type: "line", source: "centers", filter: ["!", ["has", "mask"]], paint: {"line-color": "#5eead4", "line-opacity": 0.35, "line-width": 1}});
+  map.addLayer({id: "csel", type: "line", source: "centers", filter: ["==", ["get", "id"], ""], paint: {"line-color": "#5eead4", "line-width": 2.5}});
+  map.addLayer({id: "clabel", type: "symbol", source: "centers", minzoom: 3.2, filter: ["!", ["has", "mask"]],
+    layout: {"text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-transform": "uppercase", "text-letter-spacing": 0.1},
+    paint: {"text-color": "#5eead4", "text-opacity": 0.55, "text-halo-color": "#0b1220", "text-halo-width": 1}});
+  map.addSource("track", {type: "geojson", data: {type: "FeatureCollection", features: []}});
+  map.addLayer({id: "track", type: "line", source: "track", paint: {"line-color": "#5eead4", "line-width": 2, "line-opacity": ["case", ["get", "future"], 0.5, 0.9],
+    "line-dasharray": [2, 2]}, filter: ["get", "future"]});
+  map.addLayer({id: "trail", type: "line", source: "track", paint: {"line-color": "#5eead4", "line-width": 2}, filter: ["!", ["get", "future"]]});
+  map.addSource("ac", {type: "geojson", data: {type: "FeatureCollection", features: []}});
+  map.addLayer({id: "ac", type: "symbol", source: "ac", layout: {"icon-image": "plane", "icon-rotate": ["get", "hdg"], "icon-rotation-alignment": "map",
+    "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.18, 4, 0.3, 7, 0.5, 10, 0.7],
+    "text-field": ["step", ["zoom"], "", 6.5, ["get", "cs"]], "text-font": ["Noto Sans Regular"], "text-size": 10, "text-offset": [0, 1.3], "text-optional": true},
+    paint: {"icon-color": ["match", ["get", "ph"], "C", "#4ade80", "D", "#fb923c", "H", "#f472b6", "#e5e7eb"],
+      "icon-opacity": ["case", ["get", "on"], 1, 0.18], "text-color": "#cbd5e1", "text-halo-color": "#0b1220", "text-halo-width": 1}});
+  map.on("click", "ac", e => openFlight(e.features[0].properties.i));
+  map.on("mouseenter", "ac", () => map.getCanvas().style.cursor = "pointer");
+  map.on("mouseleave", "ac", () => map.getCanvas().style.cursor = "");
+}
+
+let shown = [], open = {};
+function draw() {
+  open = openPositions(t); shown = aircraftAt(t);
+  const feats = shown.map(a => { const p = positionOf(a.u, open), c = a.u.split(":")[0];
+    a.p = p; a.c = c;
+    const on = !sel || (sel.pos ? sel.pos === p : sel.center === c);
+    return {type: "Feature", geometry: {type: "Point", coordinates: [a.lon, a.lat]}, properties: {i: a.i, cs: L.flights[a.i][0], hdg: a.hdg, ph: a.ph, on}}; });
+  map.getSource("ac")?.setData({type: "FeatureCollection", features: feats});
+  $("kair").textContent = num(shown.length);
+  const f = (s, k) => { const j = Math.min(s.length - 1, Math.max(0, Math.round(k / 120))); return s[j][1]; };
+  $("kfuel").textContent = `${num(Math.round((f(L.fuel_b0, t) - f(L.fuel, t)) / 1000))} t`;
+  $("clock").textContent = `${fmtT(t)} UTC · replay of ${new Date(L.day + "T12:00:00Z").toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"})}`;
+  $("slider").value = t;
+  if (pick !== null) flightCard();
+}
+
+let lastPanel = 0;
+function panel() {
+  const per = {}, cname = {};
+  for (const f of C.features) if (f.properties.id) cname[f.properties.id] = f.properties.name;
+  for (const p of Object.keys(open)) { const c = p.split(/[:-]/)[0]; (per[c] ||= {n: 0, pos: {}}).pos[p] = 0; }
+  for (const a of shown) { const e = (per[a.c] ||= {n: 0, pos: {}}); e.n++; e.pos[a.p] = (e.pos[a.p] || 0) + 1; }
+  const npos = Object.keys(open).length;
+  $("psum").innerHTML = `${num(shown.length)} aircraft, ${npos} positions open in 20 Centers. Every position is worked by <b>B3</b> (learned controller, behind the safety shield); a supervisor opens and combines positions with the traffic. <span class="tag">Bars: aircraft per open position against a workload of ${L.cap}. The sim has 116 positions, far fewer than the real Centers' sectors, so most run over (red).</span>`;
+  const bar = (n, cap) => { const r = n / cap; return `<span class="bar" aria-hidden="true"><i style="width:${Math.min(100, 100 * r)}%;background:var(${r < .75 ? "--ok" : r < 1 ? "--warn" : "--bad"})"></i></span>`; };
+  const ids = Object.keys(cname).sort((a, b) => cname[a].localeCompare(cname[b]));
+  let h = `<ul aria-label="Centers">`;
+  for (const c of ids) {
+    const e = per[c] || {n: 0, pos: {}}, ps = Object.keys(e.pos).sort(), on = sel && sel.center === c && !sel.pos;
+    h += `<li><button type="button" class="u" data-c="${c}" aria-pressed="${!!on}"><span>${cname[c]} <small class="tag">${c}</small></span><span class="n">${e.n}</span>` +
+         `<span class="s">${ps.length} position${ps.length === 1 ? "" : "s"} open · ${e.n} aircraft</span>${bar(e.n, Math.max(1, ps.length) * L.cap)}</button>`;
+    if (sel && sel.center === c) {
+      h += `<ul class="sub" aria-label="Positions of ${cname[c]}">` + ps.map(p => `<li><button type="button" class="u" data-c="${c}" data-p="${p}" aria-pressed="${sel.pos === p}">` +
+           `<span>${pretty(p)}</span><span class="n">${e.pos[p]}</span>${bar(e.pos[p], L.cap)}</button></li>`).join("") + `</ul>`;
+    }
+    h += `</li>`;
+  }
+  h += `</ul><div class="grey"><b>Approach (TRACON) and towers</b>Simulated only at San Diego for now: <a href="approach.html">watch the KSAN replay</a>.</div>` +
+       `<div class="grey"><b>Rest of the world</b>Coming later.</div>`;
+  const u = $("units"), y = u.scrollTop; u.innerHTML = h; u.scrollTop = y;
+}
+
+$("units").addEventListener("click", e => {
+  const b = e.target.closest("button.u"); if (!b) return;
+  const c = b.dataset.c, p = b.dataset.p;
+  if (p) sel = sel && sel.pos === p ? {center: c} : {center: c, pos: p};
+  else if (sel && sel.center === c && !sel.pos) sel = null;
+  else {
+    sel = {center: c};
+    let bb = [180, 90, -180, -90];
+    for (const f of C.features) if (f.properties.id === c) JSON.stringify(f.geometry.coordinates).replace(/\[(-?[\d.]+),(-?[\d.]+)\]/g, (_, x, y) => {
+      bb = [Math.min(bb[0], +x), Math.min(bb[1], +y), Math.max(bb[2], +x), Math.max(bb[3], +y)]; });
+    map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: {top: 80, bottom: 120, left: 40, right: window.innerWidth < 820 ? 40 : 380}, duration: 1200});
+  }
+  map.setFilter("csel", ["==", ["get", "id"], sel ? sel.center : ""]);
+  hero(true); draw(); panel();
+});
+
+async function openFlight(i) {
+  pick = i; $("flight").hidden = false;
+  if (!INSTR) INSTR = fetch("live_instr.json").then(r => r.json());
+  INSTR = await INSTR; flightCard(true);
+}
+function flightCard(full) {
+  const a = shown.find(a => a.i === pick), [cs, type, orig, dest, rfl] = L.flights[pick], el = $("flight");
+  if (!a) { el.innerHTML = `<button class="x" type="button" aria-label="Close">✕</button><h3>${cs}</h3><p class="tag">Not in the air at ${fmtT(t)} UTC.</p>`; return; }
+  const said = Array.isArray(INSTR) ? INSTR.filter(r => r[1] === pick && r[0] <= t).slice(-5).reverse() : [];
+  el.innerHTML = `<button class="x" type="button" aria-label="Close">✕</button><h3>${cs} <small class="tag">${type}</small></h3>
+    <div>${orig || "?"} → ${dest === "exit" ? "beyond the simulated area" : dest || "?"}</div>
+    <dl><dt>Altitude</dt><dd>FL${String(a.fl).padStart(3, "0")} (cruise FL${Math.round(rfl / 100)})</dd><dt>Ground speed</dt><dd>${a.gs} kt</dd>
+    <dt>Phase</dt><dd>${PHASE[a.ph] || a.ph}</dd><dt>Controlled by</dt><dd>${a.c} · ${pretty(a.p)} (B3)</dd></dl>
+    <b>Last instructions</b>${said.length ? `<ol>${said.map(r => `<li>${r[3]}<br><small>${fmtT(r[0])} UTC · ${r[2]}</small></li>`).join("")}</ol>` : `<p class="tag">None yet in this replay.</p>`}
+    <p class="tag">Line: where it has flown; dashed: where the controller is taking it.</p>`;
+  if (full) {
+    const past = [], fut = [];
+    for (const [s, m] of byFrame) { const r = m.get(pick); if (r) (s <= t ? past : fut).push([r[1], r[2]]); }
+    past.push([a.lon, a.lat]); fut.unshift([a.lon, a.lat]);
+    map.getSource("track").setData({type: "FeatureCollection", features: [
+      {type: "Feature", properties: {future: false}, geometry: {type: "LineString", coordinates: past}},
+      {type: "Feature", properties: {future: true}, geometry: {type: "LineString", coordinates: fut}}]});
   }
 }
-function drawGround() {
-  const c = $("ground"), g = setup(c), cx = (gb[0] + gb[2]) / 2, cy = (gb[1] + gb[3]) / 2, v = view(c, cx, cy, (gb[2] - gb[0]) * 1.06, (gb[3] - gb[1]) * 1.06);
-  g.clearRect(0, 0, v.w, v.h); g.lineCap = "round";
-  for (const [k, pts] of R.lines) { g.strokeStyle = k === "runway" ? css("--rwy") : css("--twy"); g.lineWidth = k === "runway" ? 5 : 1.5; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(v.X(p[0]), v.Y(p[1])) : g.moveTo(v.X(p[0]), v.Y(p[1]))); g.stroke(); }
-  g.fillStyle = css("--stand"); g.font = "9px system-ui"; for (const [ref, x, y] of R.stands) { g.fillRect(v.X(x) - 2, v.Y(y) - 2, 4, 4); g.fillText(ref, v.X(x) + 3, v.Y(y) - 3); }
-  g.font = "11px system-ui";
-  for (const f of state(T)) { if (f.mode === "AIR") continue; plane(g, v, f, 7); g.fillStyle = css("--ink"); g.fillText(f.cs, v.X(f.x) + 9, v.Y(f.y) - 6); }
+$("flight").addEventListener("click", e => { if (e.target.closest(".x")) { pick = null; $("flight").hidden = true; map.getSource("track").setData({type: "FeatureCollection", features: []}); } });
+
+function hero(small) { $("hero").classList.toggle("small", small); }
+$("explore").onclick = () => { hero(true); map.flyTo({center: [-96, 38.5], zoom: window.innerWidth < 820 ? 2.2 : 3.7, duration: 2500}); };
+$("howbtn").onclick = () => $("how").showModal();
+$("play").onclick = () => { playing = !playing; synced = false; $("play").textContent = playing ? "❚❚" : "▶"; $("play").ariaLabel = playing ? "Pause" : "Play"; $("sync").ariaPressed = "false"; };
+$("speed").onchange = e => { speed = +e.target.value; synced = false; $("sync").ariaPressed = "false"; };
+$("slider").oninput = e => { t = +e.target.value; synced = false; $("sync").ariaPressed = "false"; draw(); };
+$("sync").onclick = () => { synced = true; playing = true; speed = 1; $("speed").value = "1"; $("play").textContent = "❚❚"; $("sync").ariaPressed = "true"; };
+$("ptoggle").onclick = () => { const c = $("panel").classList.toggle("closed"); $("ptoggle").ariaExpanded = String(!c); $("ptoggle").textContent = c ? "▴" : "▾"; };
+map.on("dragstart", () => hero(true));
+if (window.innerWidth < 820) $("ptoggle").click();      // phones: the map first, units one tap away
+
+let acc = 0;
+function tick(now) {
+  const dt = (now - last) / 1000; last = now; acc += dt;
+  if (synced) t = syncT();
+  else if (playing) { t += dt * speed; if (t > L.loop[1]) t = L.loop[0]; }
+  if (acc > 0.2) { acc = 0; draw(); }
+  if (now - lastPanel > 1000) { lastPanel = now; panel(); }
+  requestAnimationFrame(tick);
 }
 
-// ---- transcript (radio + key events), rebuilt only when the visible set changes
-const items = [...R.radio.map(r => ({t: r.t0, h: `<div class="${r.ch}"><span class="t">${fmt(r.t0)}</span> [${r.ch}${r.freq ? " " + r.freq : ""}] ${r.who === r.ch ? "" : r.who + ": "}${esc(r.text)}</div>`})),
-  ...R.events.filter(e => e.type !== "spawn").map(e => ({t: e.t, h: `<div class="${/rejected|loss|go_around|mismatch/.test(e.type) ? "bad" : "ev"}"><span class="t">${fmt(e.t)}</span> ⟶ ${e.type}${e.cs ? " " + e.cs : ""}${e.reason ? " (" + e.reason + ")" : ""}</div>`}))].sort((a, b) => a.t - b.t);
-function esc(s) { return s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c])); }
-function fmt(t) { if (CHAIN) t += R.t0;                  // chain: show the Center clock, so times match the en-route map
-  return (CHAIN ? String(Math.floor(t / 3600)).padStart(2, "0") + ":" : "") + String(Math.floor(t / 60) % (CHAIN ? 60 : 1e9)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0"); }
-let shown = -1;
-function drawTx() { const n = items.filter(i => i.t <= T).length; if (n === shown) return; shown = n; const tx = $("tx"); tx.innerHTML = items.slice(0, n).map(i => i.h).join(""); tx.scrollTop = tx.scrollHeight; }
-
-function draw() { $("sl").value = T; $("clk").textContent = fmt(T) + " / " + fmt(F[last][0]); drawRadar(); drawGround(); drawTx(); }
-function tick(ts) { if (playing) { T = Math.min(F[last][0], T + (ts - lastTs) / 1000 * +$("spd").value); if (T >= F[last][0]) { playing = false; $("play").textContent = "Play"; } draw(); } lastTs = ts; requestAnimationFrame(tick); }
-$("play").onclick = () => { if (T >= F[last][0]) T = 0; playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; };
-$("sl").oninput = e => { T = +e.target.value; draw(); };
-if (CHAIN) $("rtitle").textContent = "Radar · KSAN TRACON from the Center hand-off (30 NM ring)";
-addEventListener("resize", draw); draw(); requestAnimationFrame(tick);
+Promise.all([load(), new Promise(r => map.once("load", r))]).then(() => { setup(); t = syncT(); draw(); panel(); requestAnimationFrame(tick); })
+  .catch(e => { $("loading").textContent = "Could not load the replay: " + e.message; });
 </script>
-<p style="text-align:right;margin:6px 10px;font:11px sans-serif;opacity:.6">ATM-SIM, a DirectTo Lab project by Siavash Dehnavi &middot; <a href="https://github.com/siawash1991/ATM-SIM" style="color:inherit">GitHub</a> &middot; Simulated traffic &middot; map &copy; <a href="https://www.openstreetmap.org/copyright" style="color:inherit">OpenStreetMap contributors</a> (ODbL) &middot; runways/frequencies: OurAirports &middot; METAR: aviationweather.gov</p>
 </body>
 </html>

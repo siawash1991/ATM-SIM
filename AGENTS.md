@@ -60,4 +60,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - v0.6 (in work, 2026-12-11): text adapter (`atmsim/textbrain.py`): traffic as text every 12 s, reply `CALLSIGN ACTION` -> B2's
   actions behind B2's shield. T0 (scripted text model) is the baseline entrant; `LMBrain` talks to any OpenAI-compatible server
   (no model run yet, needs the owner's choice). New validator rule: a hold's way back to the route must be SUA-free.
-  Next: run a language model through the adapter, flow manager, radio model, investigator. See `docs/concept.md`.
+  UI phase 1: the home page is a live map (globe, US replay of B3 synced to the clock, Control units panel, flight card;
+  `atmsim/live.py`, MapLibre vendored, OpenFreeMap tiles). Old home page is `web/approach.html`.
+  Next: run a language model through the adapter, flow manager, radio model, investigator; UI phase 2 (zoom detail,
+  agent decision feed, brain switch). See `docs/concept.md`.

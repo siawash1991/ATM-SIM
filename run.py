@@ -1,5 +1,5 @@
 """Run a scenario headless: python3 run.py [--name demo] [--seed 0] [--readback-error 0.0] [--enroute runs/er_b1_s0]
-Writes runs/<name>/{events.jsonl,metrics.json,replay.json} and web/replay.js (open web/index.html).
+Writes runs/<name>/{events.jsonl,metrics.json,replay.json} and web/replay.js (open web/approach.html).
 --enroute: the arrivals are the flights a Center run (python3 -m atmsim.ersim) handed off to this airport's TRACON."""
 import argparse, json, re
 from pathlib import Path

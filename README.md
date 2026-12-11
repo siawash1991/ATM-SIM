@@ -11,7 +11,7 @@ AI agents control traffic from the en-route Center to the gate. The long-term qu
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
 continuous descent, without losing separation, and how much does that buy over today's sector-by-sector control?
 
-Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [real traffic (ADS-B), three Centers](https://atm-sim-sigma.vercel.app/enroute.html?r=real) · [the lower 48 (4,601 real flights)](https://atm-sim-sigma.vercel.app/enroute.html?r=us) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
+Live: [live map of the US (home)](https://atm-sim-sigma.vercel.app) · [KSAN approach replay](https://atm-sim-sigma.vercel.app/approach.html) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [real traffic (ADS-B), three Centers](https://atm-sim-sigma.vercel.app/enroute.html?r=real) · [the lower 48 (4,601 real flights)](https://atm-sim-sigma.vercel.app/enroute.html?r=us) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
 
 New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of this repository and which folder to read for which task.
 
@@ -358,6 +358,7 @@ atmsim/b2.py           B2 learned brain: observation, action classes, plain-Pyth
 atmsim/b2_train.py     B2 training: cloning + DAgger (optional torch); weights committed as atmsim/b2_weights.json
 atmsim/b3.py           B3: RL fine-tune of B2 (same network, same shield); rollout sampler and per-flight cost
 atmsim/b3_train.py     B3 training: PPO (optional torch); weights committed as atmsim/b3_weights.json
+atmsim/live.py         home page data: the US replay in lon/lat, Center outlines (web/live*.json)
 atmsim/textbrain.py    text adapter (v0.6): traffic as text, model reply -> B2's actions behind the same shield; T0 (scripted), LM (any OpenAI-compatible server)
 atmsim/oversight.py    oversight agent: incidents, likely causes, regression scenarios, lessons
 atmsim/fuel.py         fuel flow from an OpenAP table (atmsim/fuel_openap.json, rebuilt offline with OpenAP)
@@ -367,7 +368,7 @@ facilities/            one folder per facility (ZLA Center, SCT TRACON, SAN towe
 AGENTS.md, */CONTEXT.md  map of the repository and one context file per room (Folder Method); CLAUDE.md points to AGENTS.md
 fetch_enroute.py       FAA open data + Natural Earth + OurAirports for one ARTCC
 run.py                 Phase 0 runner (synthetic arrivals, or --enroute: a Center run's hand-offs) -> runs/<name>/*
-web/                   static viewers: approach replay (index.html), en-route map (enroute.html)
+web/                   static viewers: live map home page (index.html, MapLibre vendored), approach replay (approach.html), en-route map (enroute.html)
 bridge_gev.py          optional: serve a run as aircraft.json for the Gods Eye View 3D globe
 docs/                  concept and roadmap, research report (Persian)
 ```
@@ -400,7 +401,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 ### Hosted viewer
 
 `web/` is deployed as a static site on Vercel. The hosted pages are one chain: `python3 -m atmsim.ersim --seed 0`, then
-`python3 run.py --enroute runs/er_b1_s0`, then `python3 -m atmsim.bench`, then `cd web && vercel deploy --prod --yes`. The first two must come from the same seed.
+`python3 run.py --enroute runs/er_b1_s0`, then `python3 -m atmsim.bench`, then (home page) `python3 -m atmsim.live` after `python3 -m atmsim.adsb run --region CONUS`, then `cd web && vercel deploy --prod --yes`. The first two must come from the same seed.
 
 ## Contributing, citing, licence
 

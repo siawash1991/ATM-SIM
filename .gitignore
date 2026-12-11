@@ -16,3 +16,4 @@ web/enroute_run_west.js
 web/enroute_run_real.js
 web/enroute_conus.js
 web/enroute_run_real_conus*.js
+web/live*.json
