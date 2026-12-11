@@ -380,7 +380,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991))
-- How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.4.0 is [10.5281/zenodo.25054992](https://doi.org/10.5281/zenodo.25054992), v0.3.0 is 10.5281/zenodo.25039843, v0.2.0 is 10.5281/zenodo.25018144, v0.1.0 is 10.5281/zenodo.24906563)
+- How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.5.0 is [10.5281/zenodo.25092370](https://doi.org/10.5281/zenodo.25092370), v0.4.0 is 10.5281/zenodo.25054992, v0.3.0 is 10.5281/zenodo.25039843, v0.2.0 is 10.5281/zenodo.25018144, v0.1.0 is 10.5281/zenodo.24906563)
 - Fuel model: OpenAP, Sun J., Hoekstra J.M., Ellerbroek J. (2020), Aerospace 7(8):104 (library LGPL-3.0; used offline only).
 - Code and docs: **Apache License 2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)).
 - Data is **not** in this repository; it is downloaded by scripts and keeps its own licence (OpenStreetMap is ODbL). Generated
