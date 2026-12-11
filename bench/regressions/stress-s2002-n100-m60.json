@@ -16,6 +16,18 @@
    "cause": "instruction",
    "why": "Controller said \"DAL1958, resume own navigation\" 20 s before (sector PSP-L)",
    "status": "Fixed in 22ecb55 (hold probe, probed hold exit)."
+  },
+  {
+   "by": "T0",
+   "date": "2026-12-11",
+   "kind": "SUA",
+   "t": 4860,
+   "cs": [
+    "AAL2410"
+   ],
+   "cause": "sua",
+   "why": "entered R-2501D",
+   "status": "Fixed by the HOLD_EXIT_INTO_SUA validator rule (v0.6 text adapter commit)."
   }
  ]
 }

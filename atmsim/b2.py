@@ -175,6 +175,7 @@ class B2(B1):
         act, tick = self.begin(sim)
         obs, conf = observe(self, sim, act, tick)
         for f in act: self.update_want(sim, f)
+        self.ask(sim, act, obs, conf, tick)
         moved = set()
         for f in act:
             if f.cs in self.busy: continue
@@ -205,6 +206,8 @@ class B2(B1):
                     n1 = sim.stats["instructions"]; self.resolve(sim, f, g); d = sim.stats["instructions"] - n1
                     for cs in (f.cs, g.cs): self.fixes[cs] = self.fixes.get(cs, 0) + d
             self.b2["shield_fixes"] += sim.stats["instructions"] - n0
+
+    def ask(self, sim, act, obs, conf, tick): pass                  # once per cycle before choose(); a text brain asks its model here
 
     def choose(self, f, own, nb):
         lg = self.net.logits(own, nb); return CLASSES[max(range(len(lg)), key=lg.__getitem__)]

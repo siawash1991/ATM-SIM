@@ -19,11 +19,13 @@ from .oversight import ROOT, REGRESSIONS, review, file_incidents, report
 TRACKS = {"tactical": dict(seeds=list(range(1000, 1012)), n=60, minutes=90),
           "stress": dict(seeds=list(range(2000, 2004)), n=100, minutes=60),
           "west": dict(seeds=list(range(3000, 3004)), n=150, minutes=180, region="WEST", peak=True, supervisor=True)}
-ENTRANTS = {"B0": "atmsim.ersim:B0", "B1": "atmsim.ersim:B1", "B2": "atmsim.b2:B2", "B3": "atmsim.b3:B3", "B2-noshield": "atmsim.b2:B2NoShield"}
+ENTRANTS = {"B0": "atmsim.ersim:B0", "B1": "atmsim.ersim:B1", "B2": "atmsim.b2:B2", "B3": "atmsim.b3:B3", "B2-noshield": "atmsim.b2:B2NoShield",
+            "T0": "atmsim.textbrain:TextBrain"}
 ABLATION = {"B2-noshield"}                     # reported, never files regressions (it is expected to fail safety)
 DESC = {"B0": "today's sector controllers (scripted)", "B1": "one planner over every flight (algorithmic)",
         "B2": "learned policy, imitation + DAgger, behind the safety shield", "B3": "B2 fine-tuned by PPO, behind the safety shield",
-        "B2-noshield": "ablation: B2 with the shield removed"}
+        "B2-noshield": "ablation: B2 with the shield removed",
+        "T0": "text adapter with a scripted text model (the baseline for language-model entrants), behind the safety shield"}
 _ER = None
 
 

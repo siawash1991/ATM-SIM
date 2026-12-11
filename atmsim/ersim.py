@@ -189,6 +189,8 @@ class ErSim:
             lo, hi = min(f.alt, f.cleared), max(f.alt, f.cleared)
             cb = bbox(circle)
             if any(s["type"] in HARD_SUA and s["floor"] < hi + 1 and s["ceil"] > lo and overlap(s["bb"], cb) and any(path_hits(circle, p) for p in s["polys"]) for s in self.er.sua): return "HOLD_IN_SUA"
+            if any(self.er.sua_hits([q, f.path[f.wp]], lo, hi) for q in circle[::2]): return "HOLD_EXIT_INTO_SUA"   # the way back to the route
+            # from anywhere on the circle (T0, stress s2002: AAL2410 held beside R-2501D, resumed straight into it)
         if i.type == "ROUTE":
             path = [(f.x, f.y)] + [tuple(q) for q in i.p["path"]]
             if math.dist(path[-1], f.path[-1]) > 0.5: return "ROUTE_ENDPOINT"            # hand-off point is agreed with the next unit

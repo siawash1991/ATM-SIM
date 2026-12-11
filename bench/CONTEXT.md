@@ -32,4 +32,8 @@ tactical. Close calls, MIT, altitude at hand-off, holding, delay and instruction
 
 Any class with `act(sim)` that changes flights only through `sim.issue(Instr(...))`:
 `python3 -m atmsim.bench --entrant MyBrain=mypkg.mymod:MyBrain --only B1 MyBrain`.
-A language-model entrant needs a text adapter (planned, v0.6): observation to text, reply to `Instr`.
+A language-model entrant goes through the text adapter (`atmsim/textbrain.py`, v0.6): it gets the flights that need attention as
+text every 12 s and answers `CALLSIGN ACTION` with B2's 19 actions; B2's primitives and shield carry them out. T0 is the
+scripted baseline. For a model behind an OpenAI-compatible server (Ollama, LM Studio, vLLM, a hosted API):
+`ATMSIM_LM_URL=http://localhost:11434/v1 ATMSIM_LM_MODEL=<name> python3 -m atmsim.bench --entrant LM=atmsim.textbrain:LMBrain --only T0 LM --dry`
+(`ATMSIM_LM_EVERY`, default 5: ask every k-th cycle; replies cached in `runs/lm_cache.jsonl`).

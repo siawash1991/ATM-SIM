@@ -13,6 +13,7 @@ Do not load: `web/` (unless the change shows on the map), `bench/results.json`, 
 | `b2.py` | B2: observation, 19 manoeuvre classes, plain-Python net, safety shield | learned brains |
 | `b3.py` | B3 (PPO fine-tune of B2): weights, rollout sampler, per-flight cost | RL |
 | `b2_train.py`, `b3_train.py` | training (torch, optional) | retraining only |
+| `textbrain.py` | text adapter (v0.6): `describe` (traffic -> prompt), `parse` (reply -> actions), `TextBrain` = B2's primitives and shield with a text model; `RuleModel` (T0), `Chat` + `LMBrain` (OpenAI-compatible server, reply cache) | language-model entrants |
 | `adsb.py` | real traffic (v0.4, `--region CONUS` since v0.5): adsb.lol day -> airliner legs -> scenario, inactive SUA, as-flown baseline, `run` | real traffic |
 | `oversight.py` | oversight agent: incidents, causes, regressions, lessons | safety review |
 | `bench.py` | ATM-Bench runner and leaderboard | benchmark |

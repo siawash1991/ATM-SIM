@@ -30,6 +30,7 @@ New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of thi
 | v0.3 | Three Centers in one world (ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor that opens and closes positions, OpenAP fuel model, west benchmark track | **Done** |
 | v0.4 | Real traffic: one day of adsb.lol ADS-B flown by every brain, compared with the flights as really flown | **Done** |
 | v0.5 | All 20 Centers of the lower 48 in one world (116 sector positions), 3 h of real US traffic (4,601 flights) flown by every brain | **Done** (TRACON and tower agents only at KSAN; no live server yet) |
+| v0.6 | Language-model layer: text adapter so a language model can enter ATM-Bench (done), flow manager, radio model, incident investigator | In work |
 
 ## Quickstart (Phase 0)
 
@@ -317,6 +318,27 @@ positions) and the busiest 3 hours of the same ADS-B day over the whole country 
   position-minutes over capacity); the real Centers have many more sectors. B3 has the most short arrival gaps (120).
   B1 leaves 10 flights unfinished at the end of the window. TRACON and tower agents run only at KSAN. One day, one window.
 
+**Text adapter (v0.6, in work)**: a language model can now enter ATM-Bench (`atmsim/textbrain.py`). Every 12 s it gets the
+flights that need attention as text, one line each with key=value notes from the same sensors B2's network sees (slot error,
+predicted conflicts, SUA ahead, wanted level and whether it is clear), and answers one line per flight, `CALLSIGN ACTION`, with
+B2's 19 actions. B2's primitives fill in the numbers and B2's shield stays on (probe veto, B1's resolver), so a model can be
+wrong without being unsafe. T0 is the baseline: a scripted model that reads only the text. Any OpenAI-compatible server
+(Ollama, LM Studio, vLLM, a hosted API) plugs in as `LM`; replies are cached so a run replays without the model.
+
+| ATM-Bench, T0 vs the brains (fuel, kg per flight) | B3 | B2 | T0 | B1 | B0 |
+|---|---|---|---|---|---|
+| Safety events, all tracks | 0 | 0 | 0 | 0 | 0 |
+| Tactical (12 x 60 flights) | 1210 | 1261 | 1266 | 1279 | 1328 |
+| Stress (4 x 100) | 1296 | 1378 | 1407 | 1464 | 1509 |
+| West (4 x 150, three Centers) | 2494 | 2547 | 2593 | 2591 | 2747 |
+
+- T0's first benchmark run had one hard-SUA infringement (stress seed 2002: AAL2410 held beside R-2501D and resumed straight
+  into it). The cause was shared: a hold was checked against SUA on its circle only. The validator now also checks the way
+  back from the circle to the route (`HOLD_EXIT_INTO_SUA`); after the fix T0 has 0 safety events. B1-B3 are unchanged; B0
+  moves slightly (one more close call on tactical).
+- No language model has been run yet; T0 is the number to beat. One prompt per cycle covers the whole simulation (about 350
+  characters on average on ZLA), which is fine for ZLA and WEST and too long for the lower 48.
+
 Python 3.10+, standard library only (torch is needed only to retrain B2 / B3). Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.
 
@@ -333,6 +355,7 @@ atmsim/b2.py           B2 learned brain: observation, action classes, plain-Pyth
 atmsim/b2_train.py     B2 training: cloning + DAgger (optional torch); weights committed as atmsim/b2_weights.json
 atmsim/b3.py           B3: RL fine-tune of B2 (same network, same shield); rollout sampler and per-flight cost
 atmsim/b3_train.py     B3 training: PPO (optional torch); weights committed as atmsim/b3_weights.json
+atmsim/textbrain.py    text adapter (v0.6): traffic as text, model reply -> B2's actions behind the same shield; T0 (scripted), LM (any OpenAI-compatible server)
 atmsim/oversight.py    oversight agent: incidents, likely causes, regression scenarios, lessons
 atmsim/fuel.py         fuel flow from an OpenAP table (atmsim/fuel_openap.json, rebuilt offline with OpenAP)
 atmsim/bench.py        ATM-Bench runner, scoring, leaderboard (bench/results.json, bench/LEADERBOARD.md, web/bench.js)
