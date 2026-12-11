@@ -160,7 +160,7 @@ and CO2 saved against today's style shown live. Principles fixed now so later la
 | v0.2 | done: folder layout, facility folders, oversight agent, ATM-Bench (tactical, stress, regressions), agent inspector |
 | v0.3 | done: three Centers (ZLA, ZOA, ZAB) in one world, Center-to-Center hand-offs, sector supervisor that opens and closes positions, OpenAP fuel table |
 | v0.4 | done: real traffic replayed from ADS-B (adsb.lol, ODbL, one day), every brain vs the flights as flown, on the map (`?r=real`) |
-| v0.5 | all 20 CONUS Centers, about 30 busy airports with TRACON and tower agents; always-on server |
+| v0.5 | done: all 20 CONUS Centers in one world, 3 h of real US traffic flown by every brain (`?r=us`). Not done, moved to later: TRACON and tower agents at about 30 busy airports; always-on server |
 | v0.6 | language-model layer: flow manager, radio SLM, investigator; text adapter so LLM agents can enter the benchmark |
 
 Prior art at national scale exists (for example NASA's FACET). What this project adds is openness, learned controllers

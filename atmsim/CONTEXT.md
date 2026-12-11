@@ -8,12 +8,12 @@ Do not load: `web/` (unless the change shows on the map), `bench/results.json`, 
 | File | What | Read when |
 |---|---|---|
 | `ersim.py` | Center kernel (`ErSim`: validator, truth monitor, metrics), sector `Supervisor`, B0, B1, scenarios, web export | almost always |
-| `enroute.py` | world: one ARTCC (`EnRoute("ZLA")`) or a region (`EnRoute("WEST")` = ZLA + ZOA + ZAB): airways, fixes, SUA, routing | routes, SUA |
+| `enroute.py` | world: one ARTCC (`EnRoute("ZLA")`) or a region (`EnRoute("WEST")` = ZLA + ZOA + ZAB, `EnRoute("CONUS")` = all 20): airways, fixes, SUA, routing | routes, SUA |
 | `fuel.py`, `fuel_openap.json` | fuel flow by type, altitude, airspeed, phase (table built offline with OpenAP) | fuel |
 | `b2.py` | B2: observation, 19 manoeuvre classes, plain-Python net, safety shield | learned brains |
 | `b3.py` | B3 (PPO fine-tune of B2): weights, rollout sampler, per-flight cost | RL |
 | `b2_train.py`, `b3_train.py` | training (torch, optional) | retraining only |
-| `adsb.py` | v0.4 real traffic: adsb.lol day -> airliner legs -> scenario, as-flown baseline, `run` | real traffic |
+| `adsb.py` | real traffic (v0.4, `--region CONUS` since v0.5): adsb.lol day -> airliner legs -> scenario, inactive SUA, as-flown baseline, `run` | real traffic |
 | `oversight.py` | oversight agent: incidents, causes, regressions, lessons | safety review |
 | `bench.py` | ATM-Bench runner and leaderboard | benchmark |
 | `sim.py`, `agents.py`, `world.py`, `phraseology.py` | Phase 0 airport chain (approach, tower, ground, ramp, radio) | KSAN terminal |

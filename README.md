@@ -29,6 +29,7 @@ New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of thi
 | v0.2 | Folder layout (map + rooms), facility folders with lessons, oversight agent, ATM-Bench (tactical, stress, regressions) with a leaderboard, agent inspector on the map | **Done** |
 | v0.3 | Three Centers in one world (ZLA, ZOA, ZAB), Center-to-Center hand-offs, sector supervisor that opens and closes positions, OpenAP fuel model, west benchmark track | **Done** |
 | v0.4 | Real traffic: one day of adsb.lol ADS-B flown by every brain, compared with the flights as really flown | **Done** |
+| v0.5 | All 20 Centers of the lower 48 in one world (116 sector positions), 3 h of real US traffic (4,601 flights) flown by every brain | **Done** (TRACON and tower agents only at KSAN; no live server yet) |
 
 ## Quickstart (Phase 0)
 
@@ -45,6 +46,7 @@ python3 -m atmsim.ersim --compare 12           # B0 / B1 / B2 / B3 tables below 
 python3 -m atmsim.bench                         # v0.2: ATM-Bench, every brain on every track (~6 min on 8 cores) -> bench/, web/bench.js
 python3 -m atmsim.oversight --brain b1 --seed 0  # v0.2: oversight report for one run
 python3 fetch_enroute.py ZOA && python3 fetch_enroute.py ZAB   # v0.3: two more Centers (~2 MB each, rate-limited)
+for c in ZSE ZLC ZDV ZMP ZKC ZFW ZHU ZME ZID ZAU ZOB ZTL ZJX ZMA ZDC ZNY ZBW; do python3 fetch_enroute.py $c; done   # v0.5: the lower 48
 python3 -m atmsim.enroute WEST                  # v0.3: three-Center world -> web/enroute_west.js
 gh release download v2026.12.09-planes-readsb-prod-0 -R adsblol/globe_history_2026 -D data/adsblol   # v0.4: one day, 3.6 GB
 python3 -m atmsim.adsb extract && python3 -m atmsim.adsb run   # real flights -> web/enroute_run_real.js (~25 min)
@@ -257,31 +259,63 @@ replays the real tracks next to each brain).
 
 | 1,168 real flights, 9 Dec 2026 14-17 UTC, three Centers | B3 | B2 | B1 | B0 | As flown |
 |---|---|---|---|---|---|
-| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 7 | 0 pairs inside 5 NM / 800 ft at FL240+ |
-| Fuel (OpenAP, kg per flight) | 2743 | 2790 | 2873 | 3062 | 2668 |
-| Track miles, vs as flown | 0.992 | 1.000 | 1.019 | 1.047 | 1 |
-| Time in the region, vs as flown | 0.999 | 1.019 | 1.049 | 1.107 | 1 |
-| Holding (min per flight) | 0.01 | 0.98 | 2.26 | 5.15 | - |
-| Instructions per flight | 6.2 | 6.3 | 6.5 | 8.7 | - |
-| Arrival gaps under 4.5 NM at the TRACON hand-off | 60 | 34 | 23 | 42 | - |
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 5 | 0 pairs inside 5 NM / 800 ft at FL240+ |
+| Fuel (OpenAP, kg per flight) | 2739 | 2808 | 2820 | 3026 | 2668 |
+| Track miles, vs as flown | 0.991 | 1.005 | 1.009 | 1.039 | 1 |
+| Time in the region, vs as flown | 0.998 | 1.026 | 1.029 | 1.094 | 1 |
+| Holding (min per flight) | 0.00 | 1.36 | 1.35 | 4.08 | - |
+| Instructions per flight | 6.1 | 6.3 | 6.1 | 8.4 | - |
+| Arrival gaps under 4.5 NM at the TRACON hand-off | 58 | 34 | 15 | 55 | - |
 
-- On the same real flights B3 burns 10.4 % less fuel than B0 (today's style in this simulator), with no loss of separation;
-  the shield-less ablation has 629 losses. B2 and B3 were trained only on synthetic ZLA traffic.
-- The sim does **not** beat the real controllers: B3 is 2.8 % above the flights as flown. That gap is mostly our model, not
-  control: split by phase (first hour, B3 vs real), cruise fuel agrees within 0.3 %, but the sim climbs more slowly than a
-  real jet (7.1 vs 6.5 min, about +60 kg per flight) and descends faster. Wind and the sim's speed schedule explain under
-  0.2 %. Brain against brain on the same flights is the fair comparison; sim against real is a calibration check.
-- Airspace that day: 50 of the 167 restricted, warning and prohibited areas were crossed by real flights and are taken as
-  inactive (no NOTAM feed; the flown tracks are the evidence). The other 117 stay active. Before this, real routes counted
-  hundreds of false "infringements".
+(Re-run with the v0.5 code; the v0.4 release had B3 2,743 kg, B0 3,062 kg and one B0 loss.)
+
+- On the same real flights B3 burns 9.5 % less fuel than B0 (today's style in this simulator), with no loss of separation;
+  the shield-less ablation has 1,011 losses. B2 and B3 were trained only on synthetic ZLA traffic.
+- The sim does **not** beat the real controllers here: B3 is 2.6 % above the flights as flown. At v0.4 that gap was mostly
+  our model, not control: split by phase (first hour, B3 vs real), cruise fuel agreed within 0.3 %, but the sim climbs more
+  slowly than a real jet (7.1 vs 6.5 min, about +60 kg per flight) and descends faster. Wind and the sim's speed schedule
+  explain under 0.2 %. Brain against brain on the same flights is the fair comparison; sim against real is a calibration check.
+- Airspace that day: 52 of the 167 restricted, warning and prohibited areas were crossed by real flights (a track segment
+  inside the area, between its floor and ceiling) and are taken as inactive (no NOTAM feed; the flown tracks are the
+  evidence). The other 115 stay active.
 - Our first check of the real data showed 110 "losses" between real flights: every one was two aircraft on adjacent levels
   reporting 930 to 990 ft apart (25 ft steps, altimetry tolerance). With an 800 ft threshold there are none.
-- Not good enough yet: real traffic is far denser than our synthetic samples (one supervisor position peaks at 111
-  aircraft; all 20 synthetic sectors stay open and positions spend about 1,400 to 1,750 minutes over capacity; the real
-  Centers have several times more sectors). B3 leaves more short arrival gaps at the TRACON hand-off than B1 (60 vs 23).
-  B0 has one loss (Oakland, San Francisco low sector, a descent clearance into level traffic), 7 SUA entries, and two
-  Phoenix arrivals stuck in a hold/resume loop that never finish. Airliners only (business jets, turboprops and GA are left
-  out), no wind, and one day and one window: a single sample, not a benchmark track yet.
+- Not good enough yet: real traffic is far denser than our synthetic samples (one supervisor position peaks at 112
+  aircraft; all 20 synthetic sectors stay open and positions spend about 1,400 to 1,700 minutes over capacity; the real
+  Centers have several times more sectors). B3 leaves more short arrival gaps at the TRACON hand-off than B1 (58 vs 15).
+  B0 enters SUA 5 times. Airliners only (business jets, turboprops and GA are left out), no wind, and one day and one
+  window: a single sample, not a benchmark track yet.
+
+**The lower 48 (v0.5)**: all 20 FAA Centers in one world (`EnRoute("CONUS")`, FAA open data, 688 hard SUA areas, 116 sector
+positions) and the busiest 3 hours of the same ADS-B day over the whole country (20:00 to 23:00 UTC, 4,601 airliner flights,
+3,777 departures and 3,071 arrivals; `python3 -m atmsim.adsb extract --region CONUS`, then
+`python3 -m atmsim.adsb run --region CONUS`, about 2 h and 3 GB of memory; [map](https://atm-sim-sigma.vercel.app/enroute.html?r=us)).
+
+| 4,601 real flights, 9 Dec 2026 20-23 UTC, 20 Centers | B3 | B2 | B1 | B0 | As flown |
+|---|---|---|---|---|---|
+| Losses of separation / hard-SUA infringements | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 8 | 0 pairs inside 5 NM / 800 ft at FL240+ |
+| Fuel (OpenAP, kg per flight) | 3851 | 3892 | 3907 | 4076 | 3910 |
+| Fuel vs the same flights as flown | -1.5 % | -0.5 % | -0.2 % | +4.3 % | - |
+| Track miles, vs as flown | 0.981 | 0.988 | 0.992 | 1.020 | 1 |
+| Holding (min per flight) | 0.04 | 1.01 | 1.67 | 3.08 | - |
+| Instructions per flight | 8.8 | 8.9 | 9.1 | 11.0 | - |
+| Flights completed in the window | 4601 | 4598 | 4585 | 4598 | - |
+| Arrival gaps under 4.5 NM at the TRACON hand-off | 120 | 66 | 60 | 94 | - |
+
+- B3 saves about 1,035 t of fuel over B0 in these 3 hours (225 kg per flight). Over the whole country B3 is 1.5 % *below*
+  the flights as flown, unlike on the West sample; longer cruise segments weigh more than the sim's slow climb. This is
+  still a model comparison (no wind, sim speed schedule, direct routes the real system may not have allowed), not proof
+  that real controllers could save that much.
+- The shield-less ablation has 2,273 losses; the shield (probe veto, B1's resolver) is what makes B2 and B3 safe.
+- Safety gaps fixed during v0.5, all in shared code and checked on the benchmark (B0-B3 0 safety events): the probe now
+  checks between its 10 s samples and lets speed follow the climb; the sim climbs with the same model as the probe; a level
+  change in a hold is checked against the hold circle (B1 descended into R-5002 in the US run); a path stretch is probed
+  before it is issued (two B2 losses at 4.9 NM in the US run); the B2/B3 shield re-routes a flight whose route runs into
+  active SUA (B3 held at FL200 flew into R-4401D).
+- 149 of 688 hard SUA areas were crossed by real flights and are taken as inactive.
+- Not good enough yet: our 116 synthetic positions saturate (a position peaks at 96 to 103 aircraft; about 9,100 to 10,000
+  position-minutes over capacity); the real Centers have many more sectors. B3 has the most short arrival gaps (120).
+  B1 leaves 10 flights unfinished at the end of the window. TRACON and tower agents run only at KSAN. One day, one window.
 
 Python 3.10+, standard library only (torch is needed only to retrain B2 / B3). Agents implement `act(obs, world) -> [Instr]`; every instruction is checked by the
 validator before it is transmitted, so a scripted, optimised, learned or LLM agent can be swapped in behind the same interface.

@@ -15,7 +15,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 | Fuel model (OpenAP table) | `atmsim/fuel.py` (docstring) | everything else |
 | Three Centers, Center-to-Center hand-offs, sector supervisor | `atmsim/CONTEXT.md`, then `Supervisor` in `atmsim/ersim.py` | training code |
 | Retrain B2 / B3 | `atmsim/CONTEXT.md`, then `atmsim/b2_train.py` or `atmsim/b3_train.py` | `web/`, `facilities/` |
-| Real traffic from ADS-B (adsb.lol), sim vs as flown | `atmsim/CONTEXT.md`, then `atmsim/adsb.py` | training code, `facilities/` |
+| Real traffic from ADS-B (adsb.lol), sim vs as flown, the lower 48 (`--region CONUS`) | `atmsim/CONTEXT.md`, then `atmsim/adsb.py` | training code, `facilities/` |
 | Run or extend the benchmark, add an entrant, review incidents | `bench/CONTEXT.md` | `atmsim/b*_train.py`, `web/` |
 | What a facility (ZLA Center, SoCal TRACON, KSAN tower) does, its rules and lessons | `facilities/CONTEXT.md` | `atmsim/b*_train.py` |
 | Web map, approach replay, leaderboard page, deploy | `web/CONTEXT.md` | `atmsim/b*_train.py`, `runs/` |
@@ -41,7 +41,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - `facilities/<ID>/lessons/<YYYY-MM-DD>-<entrant>-<regression id>-<callsigns>.md`: one lesson per incident.
 - `runs/er_<brain>_s<seed>/`: one Center run (git-ignored).
 
-## Status (2026-12-10)
+## Status (2026-12-11)
 
 - v0.1.0 released (DOI 10.5281/zenodo.24906562): Phase 0, E1-E5, B0-B3.
 - v0.2.0 released 2026-12-09 (DOI 10.5281/zenodo.25018144): this folder layout, facility folders, oversight agent, ATM-Bench,
@@ -53,5 +53,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - v0.4.0 released 2026-12-10 (DOI 10.5281/zenodo.25054992): real traffic. One adsb.lol day (2026-12-09, downloaded with approval) -> 1,168 airliner
   flights, 14-17 UTC, flown by every brain and compared with the flights as flown (`atmsim/adsb.py`). B1-B3 0 safety events;
   B3 -10.4 % fuel vs B0, +2.8 % vs as flown (sim climb model). Open: sectors saturate under real demand, B3 arrival gaps.
-- Next: all CONUS Centers (v0.5);
-  language-model layer (flow manager, radio SLM) (v0.6). See `docs/concept.md`.
+- v0.5 (in work, 2026-12-11): all 20 lower-48 Centers (`EnRoute("CONUS")`, 116 positions), 3 h of real US traffic (4,601 flights,
+  `adsb run --region CONUS`). B1-B3 0 losses, 0 SUA; B3 -1.5 % fuel vs as flown. Four shared safety fixes (probe between samples,
+  hold-circle ALT check, probed path stretch, shield SUA re-route). Open: positions saturate (~100 aircraft), TRACON/tower only at KSAN.
+- Next: language-model layer (flow manager, radio SLM) (v0.6); always-on server. See `docs/concept.md`.

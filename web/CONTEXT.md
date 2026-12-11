@@ -14,6 +14,7 @@ Do not load: training code, `runs/`, `bench/regressions/`.
 | `enroute_run.js` | seed-0 runs of every brain, with reasoning and incidents | `python3 -m atmsim.ersim --seed 0` |
 | `enroute_west.js`, `enroute_run_west.js` | three Centers (`?r=west`) | `python3 -m atmsim.enroute WEST`, `python3 -m atmsim.ersim --region WEST --peak --supervisor` |
 | `enroute_run_real.js` | real traffic (`?r=real`): every brain on 3 h of real flights, plus the flights as flown ("REAL") | `python3 -m atmsim.adsb run` |
+| `enroute_conus.js`, `enroute_run_real_conus.js` + `enroute_run_real_conus_<brain>.js` | the lower 48 (`?r=us`); the main file has metrics, each run's frames are a separate file loaded when picked (10-30 MB each) | `python3 -m atmsim.enroute CONUS`, `python3 -m atmsim.adsb run --region CONUS` |
 
 `replay.js`, `enroute*.js` contain OSM/FAA/ADS-B-derived data: git-ignored, built locally, deployed. ADS-B is ODbL (adsb.lol).
 
