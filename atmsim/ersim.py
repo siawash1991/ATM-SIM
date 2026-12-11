@@ -461,6 +461,7 @@ class B0:
 
     def clean(self, sim, f, cleared=None, hdg=None, spd=None):
         return all(self.conflict(f, g, cleared, hdg, spd) is None for g in self.near(sim, f) if g is not f)
+    def ok(self, sim, f, **opt): return self.clean(sim, f, **opt)   # B2 skips it without the shield
 
     def reach(self, f): return (max(f.gs, f.cruise) + VMAX) * self.LOOK_S / 3600 + SEP_NM + 2 * HOLD_R   # conflict() returns None beyond this
     def near(self, sim, f): return sim.nearby((f.x, f.y), self.reach(f))
@@ -659,7 +660,10 @@ class B1(B0):
         for sgn in (1, -1):
             new = pts[1:i + 1] + [(mx + sgn * h * nx, my + sgn * h * ny)] + pts[i + 1:]
             ri = Instr("ROUTE", f.cs, f.sector, {"path": [list(v) for v in new], "why": "stretch"})
-            if not sim.validate(ri) and sim.issue(ri, f"{f.cs}, path stretch for spacing"): return True
+            path, wp = f.path, f.wp; f.path, f.wp = [(f.x, f.y)] + new, 1   # probe the new path (B2 DAL2117, CONUS 2026-12-10)
+            try: ok = self.ok(sim, f)
+            finally: f.path, f.wp = path, wp
+            if ok and not sim.validate(ri) and sim.issue(ri, f"{f.cs}, path stretch for spacing"): return True
         return False
 
     # --- every minute: meet the slot ---

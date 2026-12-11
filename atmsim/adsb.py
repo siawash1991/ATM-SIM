@@ -7,7 +7,7 @@ fly through a region -> a scenario of those flights for ErSim, plus the as-flown
 ponytail: airliners only (jets mapped to the four sim types), no wind in the sim; the real flights' fuel uses the same
 OpenAP table with their reported true airspeed. A flight is one leg: a "new leg" flag or a gap over 30 min splits it."""
 import gzip, json, math, pathlib, re, sys, tarfile
-from .enroute import EnRoute, inside, HARD_SUA
+from .enroute import EnRoute, inside, path_hits, HARD_SUA
 from .ersim import TYPES, TRACON_NM, SEP_NM, SEP_FT
 from .fuel import kg_per_h
 
@@ -125,6 +125,9 @@ def scenario(er, data, start, hours):
         if len(own) < 2 or not 0 <= P[own[0]][0] - start < hours * 3600: continue
         seg = P[own[0]:own[-1] + 1]
         path = rdp([p[1] for p in seg], 2.0)
+        lo, hi = min(p[2] for p in seg), max(p[2] for p in seg)
+        if set(er.sua_hits(path, lo, hi)) - set(er.sua_hits([p[1] for p in seg], lo, hi)):
+            path = rdp([p[1] for p in seg], 0.25)      # the 2 NM cut clips an area the flight never crossed (SWA2748, W-532E)
         nm = sum(math.dist(p[1], q[1]) for p, q in zip(seg, seg[1:]))
         if len(path) < 2 or nm < 20: continue
         cs = L["cs"]
@@ -140,12 +143,17 @@ def scenario(er, data, start, hours):
 
 
 def cold_sua(er, real):
-    """Hard SUA that real flights flew through (inside it, between its floor and ceiling): it was not active that day.
+    """Hard SUA that real flights flew through (a track segment inside or across it, between its floor and ceiling): it
+    was not active that day. Segments, not only samples: SWA2748 cut a corner of W-532E between two reports.
     ponytail: no NOTAM or schedule feed; the flown tracks are the evidence. Areas nobody entered stay active."""
-    box = [(s, min(q[0] for poly in s["polys"] for q in poly[0]), max(q[0] for poly in s["polys"] for q in poly[0]),
-            min(q[1] for poly in s["polys"] for q in poly[0]), max(q[1] for poly in s["polys"] for q in poly[0])) for s in er.sua if s["type"] in HARD_SUA]
-    return {s["name"] for r in real.values() for _, (x, y), alt, _ in r["track"] for s, x0, x1, y0, y1 in box
-            if x0 <= x <= x1 and y0 <= y <= y1 and s["floor"] <= alt < s["ceil"] and any(inside((x, y), q) for q in s["polys"])}
+    cold = set()
+    for r in real.values():
+        pts, alts = [q[1] for q in r["track"]], [q[2] for q in r["track"]]
+        hit = set(er.sua_hits(pts, min(alts), max(alts))) - cold
+        for s in (s for s in er.sua if s["name"] in hit):                     # names repeat (one per part)
+            if any(s["floor"] <= max(a0, a1) and min(a0, a1) < s["ceil"] and any(path_hits([p, q], poly) for poly in s["polys"])
+                   for p, q, a0, a1 in zip(pts, pts[1:], alts, alts[1:])): cold.add(s["name"])
+    return cold
 
 
 def day_world(region, data, start, hours):

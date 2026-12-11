@@ -196,6 +196,9 @@ class B2(B1):
                     if early > 60 and (f.cs in self.stretched or f.remaining() <= 80): self.reslot(f, sim.t + tgo - early)
         if self.shield:
             n0 = sim.stats["instructions"]
+            for f in act:                                              # B1.replan's SUA rule: a route that runs into active SUA in the
+                if tick and not f.vector and f.cs not in moved and obs_sua(sim, f) and (d := self.direct(sim, f)):   # band is re-cleared
+                    sim.issue(Instr("ROUTE", f.cs, f.sector, {"path": [list(q) for q in d]}), f"{f.cs}, re-cleared direct")   # (B3 SKW6453+, R-4401D)
             for f, g in self.pairs(sim, act):
                 if f.cs not in self.busy and g.cs not in self.busy and (tc := self.conflict(f, g)) is not None:
                     sim.think(f.sector, f"Shield: {f.cs} and {g.cs} still lose separation in {tc} s after the policy. B1 resolver takes over.", cs=[f.cs, g.cs])
