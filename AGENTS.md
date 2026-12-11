@@ -2,7 +2,7 @@
 
 Open, reproducible multi-agent air-traffic-control simulator and benchmark on real FAA/OSM data: Los Angeles Center (ZLA)
 to the San Diego (KSAN) gate, and since v0.3 three Centers together (WEST: ZLA, ZOA, ZAB) with a sector supervisor. Controllers ("brains") B0-B3 fly synthetic traffic; an oversight agent reviews every run;
-ATM-Bench ranks entrants. Author: Siavash Dehnavi. Apache-2.0. Python 3.10+, standard library only (torch only to retrain).
+ATM-Bench ranks entrants. Author: Siavash Dehnavi, DirectTo Lab. Apache-2.0. Python 3.10+, standard library only (torch only to retrain).
 
 This repo is laid out with the Folder Method (Interpretable Context Methodology): this file is the map (layer 1), each room
 has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read the room's `CONTEXT.md` before its files.
@@ -37,6 +37,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 
 ## Naming
 
+- DirectTo Lab is the lab; ATM-SIM is its project. Repo, site, package (`atmsim`) and DOIs keep the ATM-SIM name.
 - `bench/regressions/<track>-s<seed>-n<flights>-m<minutes>.json`: a traffic sample that once caused a severity A/B incident.
 - `facilities/<ID>/lessons/<YYYY-MM-DD>-<entrant>-<regression id>-<callsigns>.md`: one lesson per incident.
 - `runs/er_<brain>_s<seed>/`: one Center run (git-ignored).

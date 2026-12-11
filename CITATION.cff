@@ -9,6 +9,7 @@ doi: "10.5281/zenodo.24906562"
 authors:
   - given-names: "Siavash"
     family-names: "Dehnavi"
+    affiliation: "DirectTo Lab"
 repository-code: "https://github.com/siawash1991/ATM-SIM"
 url: "https://atm-sim-sigma.vercel.app"
 keywords:

@@ -1,5 +1,7 @@
 # ATM-SIM
 
+*A DirectTo Lab project.*
+
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24906562.svg)](https://doi.org/10.5281/zenodo.24906562)
 
 [![B3, the learned controller, flying synthetic traffic through Los Angeles Center](docs/media/atm-sim-b3.gif)](https://atm-sim-sigma.vercel.app/enroute.html)
@@ -9,7 +11,7 @@ AI agents control traffic from the en-route Center to the gate. The long-term qu
 ("one brain") that sees every flight from the first moment fly everyone on near-direct routes with continuous climb and
 continuous descent, without losing separation, and how much does that buy over today's sector-by-sector control?
 
-Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [real traffic (ADS-B)](https://atm-sim-sigma.vercel.app/enroute.html?r=real) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
+Live: [KSAN approach replay](https://atm-sim-sigma.vercel.app) · [ZLA en-route map with agent inspector](https://atm-sim-sigma.vercel.app/enroute.html) · [three Centers with the sector supervisor](https://atm-sim-sigma.vercel.app/enroute.html?r=west) · [real traffic (ADS-B), three Centers](https://atm-sim-sigma.vercel.app/enroute.html?r=real) · [the lower 48 (4,601 real flights)](https://atm-sim-sigma.vercel.app/enroute.html?r=us) · [ATM-Bench leaderboard](https://atm-sim-sigma.vercel.app/bench.html) · Concept and roadmap: [docs/concept.md](docs/concept.md)
 
 New here, or an AI coding agent? Start at [AGENTS.md](AGENTS.md): the map of this repository and which folder to read for which task.
 
@@ -206,13 +208,13 @@ must pass the benchmark, and are approved by a person. Tracks: *tactical*, 12 he
 density); *regressions*. Rank: fewest safety events over all tracks, then fuel per flight. Full tables:
 [bench/LEADERBOARD.md](bench/LEADERBOARD.md); a new controller enters with `--entrant NAME=module:Class`.
 
-| ATM-Bench v0.3 | B3 | B2 | B1 | B0 | B2 alone (ablation) |
-|---|---|---|---|---|---|
-| Safety events, all tracks (NMAC + LoS + SUA) | 0 | 0 | 0 | 3 | 214 |
-| Close calls, tactical / stress / west | 4 / 7 / 3 | 5 / 3 / 5 | 7 / 3 / 22 | 13 / 19 / 85 | 20 / 16 / 54 |
-| Fuel, tactical / stress / west (kg per flight, OpenAP) | 1202 / 1293 / 2490 | 1253 / 1356 / 2540 | 1255 / 1366 / 2575 | 1328 / 1510 / 2754 | 1238 / 1337 / 2663 |
-| Track / great-circle, tactical | 1.007 | 1.028 | 1.032 | 1.054 | 1.026 |
-| MIT violations, tactical | 15 | 14 | 8 | 6 | 13 |
+| ATM-Bench (v0.6 code, 2026-12-11) | B3 | B2 | T0 (text) | B1 | B0 | B2 alone (ablation) |
+|---|---|---|---|---|---|---|
+| Safety events, all tracks (NMAC + LoS + SUA) | 0 | 0 | 0 | 0 | 0 | 133 |
+| Close calls, tactical / stress / west | 1 / 0 / 1 | 1 / 2 / 2 | 2 / 1 / 1 | 4 / 6 / 9 | 15 / 14 / 65 | 28 / 4 / 26 |
+| Fuel, tactical / stress / west (kg per flight, OpenAP) | 1210 / 1296 / 2494 | 1261 / 1378 / 2547 | 1266 / 1407 / 2593 | 1279 / 1464 / 2591 | 1328 / 1509 / 2747 | 1252 / 1325 / 2549 |
+| Track / great-circle, tactical | 1.007 | 1.027 | 1.034 | 1.037 | 1.053 | 1.03 |
+| MIT violations, tactical | 16 | 13 | 17 | 20 | 10 | 5 |
 
 *What oversight found on its first run.* On traffic no brain had seen, B1 had 4 losses of separation, B2 2 and B0 2,
 while the 12 development seeds above showed none. Seven of the eight involved holding, and the oversight report pointed at
@@ -220,8 +222,9 @@ the instruction before each: "resume own navigation". Two bugs in code every bra
 holding were probed with one holding radius instead of two, and an aircraft was released from its hold at the planned time
 without a probe. Both are fixed (every hold exit is probed; it holds 30 s longer if leaving would conflict). After the fix
 B1, B2 and B3 have no safety events on any track or regression. B0 keeps one loss in the stress track (counted twice in the table: that sample is also a regression): its 5-minute probe let a
-climb start toward descending traffic. B0 is the untuned reference, so it is left as it is and the lesson stays open. B3 still
-ranks first, but holds tactical miles-in-trail worst (15 vs B1's 8): its reward stops at the Center boundary.
+climb start toward descending traffic. B0 is the untuned reference, so it is left as it is and the lesson stays open. At v0.3 B3 ranked first but held tactical
+miles-in-trail worst (15 vs B1's 8): its reward stops at the Center boundary. The table above is the current code: the v0.5
+probe fixes also brought B0 to 0 safety events, and B1 now has the most MIT violations (20; B3 16, B0 10).
 
 **Three Centers and a sector supervisor (v0.3)**: Los Angeles (ZLA), Oakland (ZOA) and Albuquerque (ZAB) Centers now run
 as one world (`EnRoute("WEST")`, FAA open data for each). Traffic flies departure TRACON to arrival TRACON over 36 city pairs
@@ -402,7 +405,7 @@ looping). In [gods-eye-view](https://github.com/bilawalsidhu/gods-eye-view)'s `.
 ## Contributing, citing, licence
 
 - How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991))
+- Author and maintainer: **Siavash Dehnavi** ([@siawash1991](https://github.com/siawash1991)), DirectTo Lab
 - How to cite: [CITATION.cff](CITATION.cff), DOI [10.5281/zenodo.24906562](https://doi.org/10.5281/zenodo.24906562) (all versions; v0.5.0 is [10.5281/zenodo.25092370](https://doi.org/10.5281/zenodo.25092370), v0.4.0 is 10.5281/zenodo.25054992, v0.3.0 is 10.5281/zenodo.25039843, v0.2.0 is 10.5281/zenodo.25018144, v0.1.0 is 10.5281/zenodo.24906563)
 - Fuel model: OpenAP, Sun J., Hoekstra J.M., Ellerbroek J. (2020), Aerospace 7(8):104 (library LGPL-3.0; used offline only).
 - Code and docs: **Apache License 2.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)).
