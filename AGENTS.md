@@ -53,7 +53,7 @@ has a `CONTEXT.md` (layer 2), the files in a room are the work (layer 3). Read t
 - v0.4.0 released 2026-12-10 (DOI 10.5281/zenodo.25054992): real traffic. One adsb.lol day (2026-12-09, downloaded with approval) -> 1,168 airliner
   flights, 14-17 UTC, flown by every brain and compared with the flights as flown (`atmsim/adsb.py`). B1-B3 0 safety events;
   B3 -10.4 % fuel vs B0, +2.8 % vs as flown (sim climb model). Open: sectors saturate under real demand, B3 arrival gaps.
-- v0.5 (in work, 2026-12-11): all 20 lower-48 Centers (`EnRoute("CONUS")`, 116 positions), 3 h of real US traffic (4,601 flights,
+- v0.5.0 released 2026-12-11: all 20 lower-48 Centers (`EnRoute("CONUS")`, 116 positions), 3 h of real US traffic (4,601 flights,
   `adsb run --region CONUS`). B1-B3 0 losses, 0 SUA; B3 -1.5 % fuel vs as flown. Four shared safety fixes (probe between samples,
   hold-circle ALT check, probed path stretch, shield SUA re-route). Open: positions saturate (~100 aircraft), TRACON/tower only at KSAN.
 - Next: language-model layer (flow manager, radio SLM) (v0.6); always-on server. See `docs/concept.md`.
